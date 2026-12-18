@@ -1,0 +1,9 @@
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+module_name_repetitions = "forbid"
+missing_errors_doc = "allow"
