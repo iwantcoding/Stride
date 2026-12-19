@@ -1,0 +1,47 @@
+name: Finding
+description: Something you established about the engine — including something that turned out to be wrong
+body:
+  - type: textarea
+    id: what-you-established
+    attributes:
+      label: What you established
+    validations:
+      required: true
+
+  - type: textarea
+    id: how-you-established-it
+    attributes:
+      label: How you established it
+      description: Cordial's rule is that claims are worth what they were measured with. Say what you ran, not only what you concluded.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Include the host application version, exact runtime arguments (redact secrets), Linux distribution and display session, and runner stdout/stderr. Do not include passwords, cookies, or session tokens.
+      render: text
+      placeholder: Paste runtime and host-application details here.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: confidence
+    attributes:
+      label: Confidence
+      description: Both are welcome. Only the labelling matters.
+      options:
+        - "Verified — I ran something and this is what it did"
+        - "INFERRED — this follows from evidence but I could not test it directly"
+    validations:
+      required: true
+
+  - type: textarea
+    id: contradicts
+    attributes:
+      label: Does this contradict something already written down?
+      description: Several commits in this repository exist only to retract an earlier claim. If `docs/NEXT.md` or a comment says something you have now disproved, say so — that is the highest-value contribution here.
+    validations:
+      required: false

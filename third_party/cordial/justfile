@@ -1,0 +1,389 @@
+                        
+ 
+                                                                             
+                                                                             
+                                                                           
+                                                               
+
+_default:
+    @just --list
+
+                                                                                               
+clean what="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+                                                                            
+                                                                               
+                                                                             
+                                                                               
+                                                                                
+                                                                         
+     
+                                                             
+                                                                                
+                                                                                
+                                                                             
+                                                                              
+                                                         
+                                                                               
+                          
+    for d in target-distrobox target-toolbox target-nix target-jnitrace .flatpak-builder; do
+        [ -e "$d" ] || continue
+        printf '  %-18s %s\n' "$d" "$(du -sh "$d" 2>/dev/null | cut -f1)"
+        rm -rf "$d"
+    done
+                                                                                 
+                                                                                
+    if [ "{{ what }}" = "all" ] && [ -e target ]; then
+        printf '  %-18s %s\n' "target" "$(du -sh target 2>/dev/null | cut -f1)"
+        rm -rf target
+    elif [ -e target ]; then
+        echo "  target ($(du -sh target 2>/dev/null | cut -f1)) kept — 'just clean all' removes it too"
+    fi
+    df -h . | tail -1
+
+                                                                                                  
+build where="host":
+    #!/usr/bin/env bash
+    set -euo pipefail
+                                                                         
+                                                                            
+                                                                              
+                                                                   
+     
+                                                                           
+                                                                                
+                                                                               
+                                                                              
+                                            
+    case "{{ where }}" in
+      host)
+                                                                         
+                                                                            
+                                   
+        cargo build --release
+        ;;
+      distrobox)
+                                                                                    
+                                                                                  
+                                                                                   
+                                                              
+                                                                            
+                                                                  
+                                                                                
+                                                                               
+                                                        
+        box="${CORDIAL_DISTROBOX:-my-distrobox}"
+                                                                               
+                                                                                 
+                                                                                 
+                                                                    
+        if ! distrobox list 2>/dev/null | grep "| $box " >/dev/null; then
+            echo "no distrobox called '$box' (set CORDIAL_DISTROBOX to pick another)" >&2
+            distrobox list 2>/dev/null >&2 || true
+            exit 1
+        fi
+                                                                            
+                                                                             
+                                                                             
+                                                                            
+                                                                              
+                                                                             
+                            
+                                                                      
+        distrobox enter "$box" -- bash -lc \
+          'SCCACHE_SERVER_PORT=4228 SCCACHE_DIR="$HOME/.cache/sccache-distrobox" CARGO_TARGET_DIR=target-distrobox cargo build --release --features cordial-host/webview,cordial-runtime/webview,cordial-runtime/vr'
+        echo "built into target-distrobox/release"
+        ;;
+      toolbox)
+                                                                                
+                                                                               
+         
+                                                                                
+                                                                                
+                                                                               
+                                                                
+                                                           
+         
+                                                                              
+                                                                              
+                                                                                
+                                                 
+         
+                       
+                                             
+                                                                        
+                                                            
+                                                                             
+                                                                    
+                                                                    
+                                                                   
+         
+                                                                               
+                                                                             
+                                                                               
+                      
+         
+                                                                               
+                                                                               
+                                                                              
+                                                                              
+                                                                        
+                                                                            
+                                                                             
+                               
+        box="${CORDIAL_TOOLBOX:-cordial}"
+        if ! distrobox list 2>/dev/null | grep "| $box " >/dev/null; then
+            echo "no container called '$box' (set CORDIAL_TOOLBOX to pick another)" >&2
+            echo "create it with the commands in this recipe's comment" >&2
+            exit 1
+        fi
+                                                                                
+                                                                                
+                                                                             
+                                                                            
+                                                                             
+                                                                         
+                                                                                 
+                                        
+         
+                                                                             
+                                                                               
+                                                                            
+                                                                               
+                                                                               
+                    
+        distrobox enter "$box" -- bash -lc \
+          'SCCACHE_SERVER_PORT=4227 SCCACHE_DIR="$HOME/.cache/sccache-toolbox" CARGO_TARGET_DIR=target-toolbox cargo build --release --features cordial-host/webview,cordial-runtime/webview,cordial-runtime/vr'
+        echo "built into target-toolbox/release"
+        ;;
+      nix)
+                                                                                 
+                                                          
+        nix develop --command bash -c \
+          'CARGO_TARGET_DIR=target-nix cargo build --release --features cordial-runtime/vr'
+        echo "built into target-nix/release"
+        ;;
+      *)
+        echo "usage: just build [host|distrobox|nix]" >&2
+        exit 1
+        ;;
+    esac
+
+                         
+test:
+    cargo test --workspace
+
+                                           
+check: build test
+
+                                                                                          
+client *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    set -- {{ args }}
+    apk="" lib="" run="600" env=host x11=0 extra=()
+                                                                               
+                                                                                
+                                                                                
+                                               
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --apk)       apk="${2:-}"; shift 2 ;;
+            --apk=*)     apk="${1#*=}"; shift ;;
+            --lib-dir)   lib="${2:-}"; shift 2 ;;
+            --lib-dir=*) lib="${1#*=}"; shift ;;
+            --run)       run="${2:-}"; shift 2 ;;
+            --run=*)     run="${1#*=}"; shift ;;
+            --in)        env="${2:-}"; shift 2 ;;
+            --in=*)      env="${1#*=}"; shift ;;
+            --x11)       x11=1; shift ;;
+            *)           extra+=("$1"); shift ;;
+        esac
+    done
+                                                                                 
+                                                                               
+                                                                                  
+                                                                               
+                                            
+                                                                               
+                                                                   
+                                                                            
+                                                                           
+                                                                         
+    if [ "${x11:-0}" = 1 ]; then
+        export CORDIAL_X11=1
+    fi
+                                                                            
+                                                                        
+                                                                          
+                                                                       
+                                                                        
+                                                                         
+                                                                           
+                                                                         
+                                                                         
+                                                                        
+    case "$(uname -m)" in
+        x86_64)  abi_dir=x86_64 ;;
+        aarch64) abi_dir=arm64-v8a ;;
+        *) echo "unsupported host architecture $(uname -m); Cordial runs only Roblox's own x86-64 or arm64-v8a Android build" >&2; exit 1 ;;
+    esac
+                                                                              
+                                                                                 
+                                                                               
+    sober_apk="$HOME/.var/app/org.vinegarhq.Sober/data/sober/packages/$abi_dir/com.roblox.client/base.apk"
+    if [ -z "$apk" ] && [ -f "$sober_apk" ]; then
+        apk="$sober_apk"
+        echo "using the build Sober downloaded: $apk"
+    fi
+    if [ -z "$apk" ] || [ ! -f "$apk" ]; then
+        [ -n "$apk" ] && echo "no APK at $apk" >&2
+        echo "usage: just client --apk /path/to/base.apk    (or run \`just dev\`, which explains how to get one)" >&2
+        exit 1
+    fi
+    [ -n "$lib" ] || lib="$(dirname "$apk")/lib/$abi_dir"
+    if [ ! -f "$lib/libroblox.so" ]; then
+                                                                           
+                                                                               
+                                                                    
+        cache="${XDG_CACHE_HOME:-$HOME/.cache}/cordial/lib/$abi_dir"
+                                                                              
+                                                                           
+                                                                          
+                                                                           
+                                                                                
+                                                           
+        stamp="$cache/.from"
+        want="$(stat -c '%s %Y %n' "$apk" 2>/dev/null)"
+        if [ -f "$cache/libroblox.so" ] && [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+            echo "the APK changed since libroblox.so was extracted; re-extracting"
+                                                                                 
+                                                                           
+                                                                               
+            if [ -L "$cache" ]; then rm -f "$cache"; else rm -f "$cache/libroblox.so"; fi
+        fi
+        if [ ! -f "$cache/libroblox.so" ]; then
+            mkdir -p "$cache"
+            for candidate in "$apk" "$(dirname "$apk")"/split_config*.apk; do
+                [ -f "$candidate" ] || continue
+                if unzip -o -j -q "$candidate" "lib/$abi_dir/libroblox.so" -d "$cache" 2>/dev/null \
+                   && [ -f "$cache/libroblox.so" ]; then
+                    printf '%s' "$want" > "$stamp"
+                    echo "extracted libroblox.so from $(basename "$candidate") into $cache"
+                    break
+                fi
+            done
+        fi
+        lib="$cache"
+    fi
+    if [ ! -f "$lib/libroblox.so" ]; then
+        echo "no libroblox.so in $apk, its split_config siblings, or $lib" >&2
+        echo "pass --lib-dir if the engine lives somewhere else" >&2
+        exit 1
+    fi
+    just build "$env"
+                                                                               
+                                                                     
+    case "$env" in
+      host)      bindir=target/release ;;
+      toolbox)   bindir=target-toolbox/release ;;
+      distrobox) bindir=target-distrobox/release ;;
+      nix)       bindir=target-nix/release ;;
+      *)         echo "usage: just client [--in host|distrobox|nix] ..." >&2; exit 1 ;;
+    esac
+    if [ ! -x "$bindir/cordial-run" ]; then
+        echo "no cordial-run in $bindir — did 'just build $env' succeed?" >&2
+        exit 1
+    fi
+                                                                                 
+    export CORDIAL_DEV_CONTROL="${CORDIAL_DEV_CONTROL:-1}"
+    if [ "$CORDIAL_DEV_CONTROL" != 0 ]; then
+        echo "dev control on; attach with: just mcp" >&2
+    fi
+                                                                           
+                                                                             
+                                                                               
+                 
+    export CORDIAL_SYSTEM_PLUGIN_DIR="${CORDIAL_SYSTEM_PLUGIN_DIR:-$PWD/plugins}"
+                                                                                
+                                                                          
+                                              
+    exec "./$bindir/cordial-run" \
+        --lib-dir "$lib" --apk "$apk" \
+        --host-libc --game-activity --run "$run" ${extra+"${extra[@]}"}
+
+                                                                                   
+icons:
+    #!/usr/bin/env bash
+    set -euo pipefail
+                                                                              
+                                                                         
+                                                                             
+                                     
+     
+                                                                            
+                                                                              
+                                                                           
+    dest="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+    mkdir -p "$dest"
+    cp packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.svg "$dest/"
+    cp packaging/icons/hicolor/scalable/apps/io.github.luohoa97.Cordial.Frostbite.svg "$dest/"
+                                                                            
+    gtk-update-icon-cache -q -t -f "$(dirname "$(dirname "$dest")")" 2>/dev/null || true
+    echo "installed both icons into $dest"
+
+                                                                             
+mcp *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+                                                                              
+                                                                           
+     
+                                            
+     
+                                                                             
+                                                                          
+                                                                         
+                                                                               
+                                                                       
+     
+                                                                          
+                                                                               
+                                      
+    root="${XDG_DATA_HOME:-$HOME/.local/share}/cordial"
+    exec python3 tools/cordial-mcp.py --profile-root "$root" {{ args }}
+
+                                                                           
+client-text *args:
+    @CORDIAL_TRACE_TEXT=1 just client {{ args }}
+
+                                                                            
+symbols lib_dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+                                                                                
+                                         
+    new=$(mktemp) old=$(mktemp)
+    trap 'rm -f "$new" "$old"' EXIT
+    readelf --dyn-syms -W {{ quote(lib_dir) }}/libroblox.so \
+      | awk '$7=="UND" {print $8}' | sed 's/@.*//' | sort -u > "$new"
+    cut -f2 docs/analysis/undefined-symbols.tsv | sort -u > "$old"
+    comm -23 "$new" "$old"
+
+                                                                                       
+sober-corpus-fetch:
+    deno run \
+      --allow-net=api.github.com \
+      --allow-env=GITHUB_TOKEN,GH_TOKEN \
+      --allow-run=gh \
+      --allow-read=tools/sober-corpus/data \
+      --allow-write=tools/sober-corpus/data \
+      tools/sober-corpus/fetch.ts
+
+                                                                             
+sober-corpus-derive:
+    deno run \
+      --allow-read=tools/sober-corpus/data \
+      --allow-write=tools/sober-corpus/data \
+      tools/sober-corpus/derive.ts

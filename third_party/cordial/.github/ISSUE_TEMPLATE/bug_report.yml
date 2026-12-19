@@ -1,0 +1,90 @@
+name: Bug report
+description: Something behaves differently from what you expected
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The exact command, including any `CORDIAL_*` environment variables.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Include the host application version, exact runtime arguments (redact secrets), Linux distribution and display session, and runner stdout/stderr. Do not include passwords, cookies, or session tokens.
+      render: text
+      placeholder: Paste runtime and host-application details here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log-archive
+    attributes:
+      label: Log archive
+      description: |
+        Attach logs captured from the host application and runtime. Review them first and remove credentials, cookies, session tokens, or other private data.
+      placeholder: Attach reviewed runtime logs.
+    validations:
+      required: true
+
+  - type: textarea
+    id: engine-log
+    attributes:
+      label: The engine's own log
+      description: |
+        Roblox writes its own log to `<files>/appData/logs/<version>_<timestamp>_Player_*.log`. With the default data directory, it is under `~/.local/share/cordial/runtime/data/files/appData/logs/`. Attach the newest one, or paste the last ~50 lines.
+      render: text
+    validations:
+      required: false
+
+  - type: input
+    id: runs-attempted
+    attributes:
+      label: Runs attempted
+      description: Some bugs here reproduce on roughly one launch in three, and at least one moved with machine load. If you can, say how many times you tried.
+    validations:
+      required: false
+
+  - type: input
+    id: runs-failed
+    attributes:
+      label: Runs that failed
+    validations:
+      required: false
+
+  - type: input
+    id: gpu-driver
+    attributes:
+      label: GPU and driver
+      description: Not covered by Diagnostics above.
+    validations:
+      required: false
+
+  - type: input
+    id: renderer
+    attributes:
+      label: Renderer
+      description: The engine's own log says `Vulkan Device:` or `GL Renderer:` — paste that line.
+    validations:
+      required: false

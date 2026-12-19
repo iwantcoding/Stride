@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cordial-linker-sys",
+    "crates/cordial-guest",
+    "crates/cordial-runtime",
+    "crates/cordial-plugins",
+    "crates/cordial-plugin-host",
+    "crates/cordial-runtime-link",
+    "crates/cordial-session",
+    "crates/cordial-host",
+    "crates/cordial-protocol",
+    "crates/cordial-runtime-core",
+    "crates/cordial-rosemary",
+]
+
+[workspace.package]
+version = "0.35.3"
+edition = "2021"
+license = "GPL-3.0-or-later"                                                              
+rust-version = "1.75"
+
+                                                                           
+                                                                         
+                                                                       
+                                                                           
+                                            
+[workspace.lints.rust]
+unsafe_code = "deny"
+                                                                         
+                                                               
+                                                                         
+                                                                        
+                                                                           
+                                                                           
+                                                                        
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+                                                             
+                                                                            
+                                                                             
+                                                                              
+                                                                 
+                                                                
+                                                                             
+                                                                       
+                                                                       
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+debug = true                                                       

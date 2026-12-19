@@ -1,0 +1,45 @@
+[package]
+name = "cordial-runtime"
+description = "Roblox Android runtime and host library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "cordial-run"
+path = "src/bin/load.rs"
+
+[features]
+default = []
+webview = ["cordial-host/webview"]
+vr = ["dep:cordial-guest", "cordial-guest/dynarmic"]
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+cordial-guest = { path = "../cordial-guest", optional = true }
+
+[dependencies]
+cordial-linker-sys = { path = "../cordial-linker-sys" }
+cordial-plugins = { path = "../cordial-plugins" }
+cordial-plugin-host = { path = "../cordial-plugin-host" }
+cordial-host = { path = "../cordial-host" }
+cordial-protocol = { path = "../cordial-protocol" }
+cordial-runtime-core = { path = "../cordial-runtime-core" }
+gtk4 = { version = "0.11", features = ["v4_12"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+ureq = "3.3.0"
+http = "1"
+serde_json = "1"
+libc = "0.2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+zbus = { version = "5.18.0", features = ["blocking"] }
+libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
+zstd = "0.13"
+
+[dev-dependencies]
+cordial-protocol = { path = "../cordial-protocol", features = ["conformance"] }
