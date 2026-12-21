@@ -1,0 +1,133 @@
+name: Publish Stride runtime bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: [self-hosted, linux]
+    steps:
+      - name: Check out repository without cleaning local bundles
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          clean: false
+
+      - name: Find and validate newest bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib
+          import json
+          import os
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / "private" / "Bundles"
+          if not root.is_dir():
+              raise RuntimeError(f"Bundle directory does not exist: {root}")
+
+          versions = [
+              path for path in root.iterdir()
+              if path.is_dir() and path.name.isdecimal()
+          ]
+          if not versions:
+              raise RuntimeError(f"No numbered bundle folders found in {root}")
+
+          bundle_dir = max(versions, key=lambda path: int(path.name))
+          archives = list(bundle_dir.glob("*.zip"))
+          if len(archives) != 1:
+              raise RuntimeError(
+                  f"Expected exactly one ZIP in {bundle_dir}, found {len(archives)}"
+              )
+
+          archive = archives[0]
+          if archive.stat().st_size == 0:
+              raise RuntimeError(f"Bundle is empty: {archive}")
+          with zipfile.ZipFile(archive) as bundle:
+              corrupt = bundle.testzip()
+          if corrupt is not None:
+              raise RuntimeError(f"Bundle has a corrupt ZIP entry: {corrupt}")
+
+          digest = hashlib.sha256()
+          with archive.open("rb") as file:
+              for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                  digest.update(chunk)
+
+          print(f"version={bundle_dir.name}")
+          print(f"archive={archive}")
+          print(f"asset={archive.name}")
+          print(f"sha256={digest.hexdigest()}")
+          print(
+              f"Validated {archive} ({archive.stat().st_size:,} bytes)",
+              file=sys.stderr,
+          )
+          PY
+
+      - name: Create a new release and upload the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          VERSION: ${{ steps.bundle.outputs.version }}
+          ARCHIVE: ${{ steps.bundle.outputs.archive }}
+          ASSET_NAME: ${{ steps.bundle.outputs.asset }}
+          SHA256: ${{ steps.bundle.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          releaseTag="runtime-v${VERSION}"
+          assetUrl="${SERVER_URL}/${REPOSITORY}/releases/download/${releaseTag}/${ASSET_NAME}"
+          python3 - "$VERSION" "$releaseTag" "$assetUrl" "$SHA256" \
+            "$ASSET_NAME" "$RUNNER_TEMP/latest.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          version, release_tag, url, digest, asset_name, output_path = sys.argv[1:]
+          manifest = {
+              "version": version,
+              "releaseTag": release_tag,
+              "files": {
+                  asset_name: {
+                      "url": url,
+                      "sha256": digest,
+                  }
+              },
+          }
+          Path(output_path).write_text(
+              json.dumps(manifest, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+          printf '%s  %s\n' "$SHA256" "$ASSET_NAME" > "$RUNNER_TEMP/SHA256SUMS"
+
+          gh release create "$releaseTag" \
+            "$ARCHIVE" \
+            "$RUNNER_TEMP/SHA256SUMS" \
+            --repo "$REPOSITORY" \
+            --title "Stride Runtime ${VERSION}" \
+            --notes "Stride runtime bundle ${VERSION}"
+
+      - name: Update the latest runtime manifest
+        env:
+          RELEASE_TAG: runtime-v${{ steps.bundle.outputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$DEFAULT_BRANCH"
+          git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
+          mkdir -p runtime
+          cp "$RUNNER_TEMP/latest.json" runtime/latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add runtime/latest.json
+          if git diff --cached --quiet; then
+            echo "runtime/latest.json is unchanged"
+            exit 0
+          fi
+          git commit -m "Update runtime manifest for ${RELEASE_TAG}"
+          git push origin "$DEFAULT_BRANCH"
