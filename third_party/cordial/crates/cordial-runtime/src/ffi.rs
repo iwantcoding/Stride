@@ -109,7 +109,9 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cordial_runtime_start(
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn Start(
     config: *const LaunchConfig,
     out_handle: *mut *mut RuntimeHandle,
 ) -> i32 {
@@ -151,7 +153,9 @@ pub unsafe extern "C" fn cordial_runtime_start(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cordial_runtime_poll(
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn Poll(
     handle: *mut RuntimeHandle,
     out_exit_code: *mut i32,
 ) -> i32 {
@@ -186,7 +190,9 @@ pub unsafe extern "C" fn cordial_runtime_poll(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cordial_runtime_stop(handle: *mut RuntimeHandle) -> i32 {
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn Stop(handle: *mut RuntimeHandle) -> i32 {
     if handle.is_null() {
         set_error("handle is null");
         return -1;
@@ -222,12 +228,14 @@ pub unsafe extern "C" fn cordial_runtime_stop(handle: *mut RuntimeHandle) -> i32
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn cordial_runtime_release(handle: *mut RuntimeHandle) -> i32 {
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn Release(handle: *mut RuntimeHandle) -> i32 {
     if handle.is_null() {
         set_error("handle is null");
         return -1;
     }
-    if unsafe { cordial_runtime_stop(handle) } != 0 {
+    if unsafe { Stop(handle) } != 0 {
         return -1;
     }
     drop(unsafe { Box::from_raw(handle) });
@@ -235,7 +243,9 @@ pub unsafe extern "C" fn cordial_runtime_release(handle: *mut RuntimeHandle) -> 
 }
 
 #[no_mangle]
-pub extern "C" fn cordial_runtime_last_error() -> *const c_char {
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
+pub extern "C" fn LastError() -> *const c_char {
     LAST_ERROR.with(|slot| {
         slot.borrow()
             .as_ref()
@@ -283,12 +293,12 @@ mod tests {
         };
         let mut handle = ptr::null_mut();
 
-        assert_eq!(unsafe { cordial_runtime_start(&config, &mut handle) }, 0);
+        assert_eq!(unsafe { Start(&config, &mut handle) }, 0);
         assert!(!handle.is_null());
 
         let mut exit_code = i32::MIN;
         let result = loop {
-            let result = unsafe { cordial_runtime_poll(handle, &mut exit_code) };
+            let result = unsafe { Poll(handle, &mut exit_code) };
             if result != 0 {
                 break result;
             }
@@ -296,7 +306,7 @@ mod tests {
         };
         assert_eq!(result, 1);
         assert_eq!(exit_code, 0);
-        assert_eq!(unsafe { cordial_runtime_release(handle) }, 0);
+        assert_eq!(unsafe { Release(handle) }, 0);
 
         let args = std::fs::read_to_string(args_path).unwrap();
         assert_eq!(

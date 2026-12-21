@@ -1,3 +1,5 @@
 # Internal detail
 private
 .vscode
+out
+build
