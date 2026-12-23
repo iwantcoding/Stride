@@ -1,6 +1,10 @@
 # Internal detail
 private
+
+# Private stuff
 scripts/ScrapeApk.py
 .vscode
+
+# Build artifacts
 out
 build
