@@ -40,6 +40,7 @@ Winux::Result<Paths> CreatePaths()
         .versionsDirectory = appData.Value() / "Stride" / "versions",
         .executableDirectory = executableDirectory.Value(),
         .runnerPath = executableDirectory.Value() / "cordial-run",
+        .preloadPath = executableDirectory.Value() / "libstride_preload.so",
         .installedFile = appData.Value() / "Stride" / "installed.json",
     };
 

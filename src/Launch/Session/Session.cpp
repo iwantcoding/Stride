@@ -28,6 +28,7 @@ int RunRoblox(
     const auto libraryDirectory = installedVersion.directory / "lib";
     const auto baseApk = installedVersion.directory / "apk" / "base.apk";
     auto runnerPath = paths.runnerPath.string();
+    auto preloadPath = paths.preloadPath.string();
     auto libraryDirectoryString = libraryDirectory.string();
     auto apkPath = baseApk.string();
     auto dataDirectory = paths.dataDirectory.string();
@@ -39,6 +40,7 @@ int RunRoblox(
     config.libDir = libraryDirectoryString.c_str();
     config.apkPath = apkPath.c_str();
     config.dataDir = dataDirectory.c_str();
+    config.preloadPath = preloadPath.c_str();
 
     Stride::Runtime::Handle* handle = nullptr;
     if (Stride::Runtime::Start(&config, &handle) != 0)

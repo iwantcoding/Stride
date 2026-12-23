@@ -14,6 +14,7 @@ struct Paths
     std::filesystem::path versionsDirectory;
     std::filesystem::path executableDirectory;
     std::filesystem::path runnerPath;
+    std::filesystem::path preloadPath;
     std::filesystem::path installedFile;
 
     std::filesystem::path VersionDirectory(std::string_view version) const;

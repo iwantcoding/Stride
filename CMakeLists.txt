@@ -33,6 +33,15 @@ set_target_properties(StrideRuntime PROPERTIES
   IMPORTED_NO_SONAME TRUE
 )
 
+add_library(StridePreload SHARED
+  src/Preload/Entry.cpp
+)
+target_compile_features(StridePreload PRIVATE cxx_std_20)
+target_include_directories(StridePreload PRIVATE include)
+set_target_properties(StridePreload PROPERTIES
+  OUTPUT_NAME "stride_preload"
+)
+
 add_executable(Stride
   src/App/Main.cpp
   src/App/Launcher.cpp
@@ -50,7 +59,7 @@ target_include_directories(Stride PRIVATE
   third_party/cordial/crates/cordial-runtime/include
 )
 target_link_libraries(Stride PRIVATE Winux::Winux StrideRuntime)
-add_dependencies(Stride StrideRuntimeBuild)
+add_dependencies(Stride StrideRuntimeBuild StridePreload)
 set_target_properties(Stride PROPERTIES BUILD_RPATH "$ORIGIN")
 
 add_custom_command(TARGET Stride POST_BUILD
