@@ -1,6 +1,6 @@
-#include <Stride/Deployment/Install/Install.hpp>
+#include <Stride/Deployment/Install.hpp>
 
-#include <Stride/Deployment/Download/Download.hpp>
+#include <Stride/Deployment/Download.hpp>
 
 #include <Nlohmann/Json.h>
 #include <Winux/Winux.h>

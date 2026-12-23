@@ -10,6 +10,12 @@
   install remains available if an update fails.
 - Winux 1.5.0 provides filesystem, HTTP, and ZIP operations. Package SHA-256
   verification is not currently performed.
+- The current Roblox engine imports `system`, which Cordial does not resolve
+  with its normal symbol table. Stride enables Cordial's `HostLibc` runtime
+  option so startup can proceed. Cordial labels host-libc resolution
+  ABI-unsafe and diagnostic-only; a diagnostic run reached Roblox's Login
+  screen, but that does not establish this as a safe or stable production
+  configuration.
 - Build on Linux with `cmake --preset linux-debug` followed by
   `cmake --build --preset linux-debug`, or use the corresponding
   `linux-release` presets.

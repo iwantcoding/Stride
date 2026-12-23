@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 pub const FLAG_GAME_ACTIVITY: u32 = 1;
 pub const FLAG_APP_BRIDGE: u32 = 2;
+pub const FLAG_HOST_LIBC: u32 = 4;
 
 thread_local! {
     static LAST_ERROR: RefCell<Option<CString>> = const { RefCell::new(None) };
@@ -69,7 +70,7 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
     if config.struct_size < std::mem::size_of::<LaunchConfig>() as u32 {
         return Err("launch config struct_size is too small".into());
     }
-    if config.flags & !(FLAG_GAME_ACTIVITY | FLAG_APP_BRIDGE) != 0 {
+    if config.flags & !(FLAG_GAME_ACTIVITY | FLAG_APP_BRIDGE | FLAG_HOST_LIBC) != 0 {
         return Err("launch config contains unknown flags".into());
     }
 
@@ -104,6 +105,9 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
     }
     if config.flags & FLAG_APP_BRIDGE != 0 {
         command.arg("--app-bridge");
+    }
+    if config.flags & FLAG_HOST_LIBC != 0 {
+        command.arg("--host-libc");
     }
     Ok(command)
 }
@@ -283,7 +287,7 @@ mod tests {
         let data_dir = CString::new("/runtime/data").unwrap();
         let config = LaunchConfig {
             struct_size: std::mem::size_of::<LaunchConfig>() as u32,
-            flags: FLAG_APP_BRIDGE,
+            flags: FLAG_APP_BRIDGE | FLAG_HOST_LIBC,
             runner_path: runner.as_ptr(),
             lib_dir: lib_dir.as_ptr(),
             library: ptr::null(),
@@ -320,6 +324,7 @@ mod tests {
                 "--run",
                 "0",
                 "--app-bridge",
+                "--host-libc",
             ]
         );
         std::fs::remove_dir_all(directory).unwrap();

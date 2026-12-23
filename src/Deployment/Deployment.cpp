@@ -1,7 +1,7 @@
 #include <Stride/Deployment/Deployment.hpp>
 
-#include <Stride/Deployment/Install/Install.hpp>
-#include <Stride/Deployment/Manifest/Manifest.hpp>
+#include <Stride/Deployment/Install.hpp>
+#include <Stride/Deployment/Manifest.hpp>
 
 #include <Nlohmann/Json.h>
 #include <Winux/Winux.h>

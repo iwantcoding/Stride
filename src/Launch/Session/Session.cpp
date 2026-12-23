@@ -34,7 +34,7 @@ int RunRoblox(
 
     Stride::Runtime::LaunchConfig config{};
     config.structSize = sizeof(config);
-    config.flags = Stride::Runtime::GameActivity;
+    config.flags = Stride::Runtime::GameActivity | Stride::Runtime::HostLibc;
     config.runnerPath = runnerPath.c_str();
     config.libDir = libraryDirectoryString.c_str();
     config.apkPath = apkPath.c_str();

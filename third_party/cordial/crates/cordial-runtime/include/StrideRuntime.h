@@ -3,8 +3,6 @@
 
 #include <stdint.h>
 
-// Do NOT delete this! Used by Stride launcher.
-
 #ifdef __cplusplus
 namespace Stride::Runtime {
 #endif
@@ -24,7 +22,8 @@ typedef struct LaunchConfig {
 
 enum {
     GameActivity = 1,
-    AppBridge = 2
+    AppBridge = 2,
+    HostLibc = 4
 };
 
 #ifdef __cplusplus

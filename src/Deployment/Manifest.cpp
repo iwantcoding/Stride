@@ -1,4 +1,4 @@
-#include <Stride/Deployment/Manifest/Manifest.hpp>
+#include <Stride/Deployment/Manifest.hpp>
 
 #include <Nlohmann/Json.h>
 #include <Winux/Winux.h>
@@ -12,7 +12,7 @@ namespace Stride::Deployment::Manifest {
 namespace {
 
 constexpr std::string_view manifestUrl =
-    "https://raw.githubusercontent.com/iwantcoding/Stride/main/release.json";
+    "https://raw.githubusercontent.com/iwantcoding/Stride/master/release.json";
 
 Winux::Result<ReleaseManifest> ParseManifest(const std::string& text)
 {

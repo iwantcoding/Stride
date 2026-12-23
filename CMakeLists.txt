@@ -37,9 +37,9 @@ add_executable(Stride
   src/App/Main.cpp
   src/App/Launcher.cpp
   src/Deployment/Deployment.cpp
-  src/Deployment/Download/Download.cpp
-  src/Deployment/Install/Install.cpp
-  src/Deployment/Manifest/Manifest.cpp
+  src/Deployment/Download.cpp
+  src/Deployment/Install.cpp
+  src/Deployment/Manifest.cpp
   src/Launch/Session/Session.cpp
   src/Storage/Paths.cpp
 )

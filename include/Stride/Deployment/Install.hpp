@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Stride/Deployment/Manifest/Manifest.hpp>
+#include <Stride/Deployment/Manifest.hpp>
 #include <Stride/Storage/Paths.hpp>
 
 #include <Winux/Winux.h>
