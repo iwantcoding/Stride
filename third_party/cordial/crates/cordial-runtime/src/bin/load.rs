@@ -30,6 +30,7 @@ struct Options {
     dump_classes: Option<String>,
     verbose: bool,
     guest_arm64: bool,
+    preload: Option<String>,
 }
 
 const USAGE: &str = "\
@@ -240,6 +241,7 @@ fn parse() -> Result<Options, String> {
         dump_classes: None,
         verbose: false,
         guest_arm64: false,
+        preload: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -303,6 +305,7 @@ fn parse() -> Result<Options, String> {
                 opt.jni_onload = true;
                 opt.dump_classes = Some(args.next().ok_or("--dump-classes needs a path")?);
             }
+            "--preload" => opt.preload = Some(args.next().ok_or("--preload needs a path")?),
             "--guest-arm64" => opt.guest_arm64 = true,
             "-v" | "--verbose" => opt.verbose = true,
             "-h" | "--help" => return Err(String::new()),
@@ -464,6 +467,82 @@ fn wait_for_settings_delivery(bootstrap_installed: bool) {
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+}
+
+#[repr(C)]
+struct CordialPreloadApi {
+    struct_size: u32,
+    lib_base: usize,
+    code_base: usize,
+    code_size: usize,
+    resolve_symbol: unsafe extern "C" fn(*const std::ffi::c_char) -> *mut std::ffi::c_void,
+}
+
+struct SyncLibrary(linker::Library);
+// SAFETY: `Library::symbol` delegates to `cordial_linker_dlsym`, which is
+// synchronized inside the bionic linker's global mutex.
+unsafe impl Sync for SyncLibrary {}
+
+static PRELOAD_LIB: std::sync::OnceLock<SyncLibrary> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn preload_resolve_symbol(
+    name: *const std::ffi::c_char,
+) -> *mut std::ffi::c_void {
+    if name.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(name) = unsafe { std::ffi::CStr::from_ptr(name) }.to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Some(lib) = PRELOAD_LIB.get() else {
+        return std::ptr::null_mut();
+    };
+    lib.0.symbol(name).unwrap_or(std::ptr::null_mut())
+}
+
+fn preload_shared_object(path: &str, lib: linker::Library) -> Result<(), String> {
+    let c_path = std::ffi::CString::new(path).map_err(|_| "path contains NUL byte")?;
+    let _ = PRELOAD_LIB.set(SyncLibrary(lib));
+
+    // SAFETY: `c_path` is a valid NUL-terminated string. We intentionally keep
+    // the handle open for the process lifetime so any hooks/callbacks stay mapped.
+    let handle = unsafe { libc::dlopen(c_path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+    if handle.is_null() {
+        let err = unsafe { libc::dlerror() };
+        let msg = if err.is_null() {
+            "unknown dlopen error".to_string()
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(err) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        return Err(msg);
+    }
+
+    let (code_base, code_size) = lib.code_region();
+    let api = CordialPreloadApi {
+        struct_size: std::mem::size_of::<CordialPreloadApi>() as u32,
+        lib_base: lib.base(),
+        code_base,
+        code_size,
+        resolve_symbol: preload_resolve_symbol,
+    };
+
+    let init_sym = c"cordial_preload_init";
+    let init_ptr = unsafe { libc::dlsym(handle, init_sym.as_ptr()) };
+    if !init_ptr.is_null() {
+        let init_fn: unsafe extern "C" fn(*const CordialPreloadApi) -> std::ffi::c_int =
+            unsafe { std::mem::transmute(init_ptr) };
+        let rc = unsafe { init_fn(&api) };
+        if rc != 0 {
+            return Err(format!("cordial_preload_init returned {rc}"));
+        }
+        println!("  preload: {path} initialized");
+    } else {
+        println!("  preload: {path} loaded (no cordial_preload_init)");
+    }
+
+    Ok(())
 }
 
 fn call_globals(lib: &linker::Library, when: &str) {
@@ -1599,6 +1678,18 @@ fn main() -> ExitCode {
     match lib.symbol("JNI_OnLoad") {
         Some(p) => println!("  JNI_OnLoad {p:p}"),
         None => println!("  JNI_OnLoad not found"),
+    }
+
+    if let Some(preload_path) = opt
+        .preload
+        .clone()
+        .or_else(|| std::env::var("CORDIAL_PRELOAD").ok())
+        .filter(|s| !s.is_empty())
+    {
+        if let Err(e) = preload_shared_object(&preload_path, lib) {
+            eprintln!("preload failed ({preload_path}): {e}");
+            return ExitCode::FAILURE;
+        }
     }
 
     if opt.jni_onload {

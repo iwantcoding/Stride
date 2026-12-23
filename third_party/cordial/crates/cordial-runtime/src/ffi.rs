@@ -23,6 +23,7 @@ pub struct LaunchConfig {
     pub apk_path: *const c_char,
     pub data_dir: *const c_char,
     pub join_url: *const c_char,
+    pub preload_path: *const c_char,
 }
 
 pub struct RuntimeHandle {
@@ -74,7 +75,7 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
         return Err("launch config contains unknown flags".into());
     }
 
-    let (runner, lib_dir, library, apk, data_dir, join_url) = unsafe {
+    let (runner, lib_dir, library, apk, data_dir, join_url, preload_path) = unsafe {
         (
             read_string(config.runner_path, "runner_path", true)?.unwrap(),
             read_string(config.lib_dir, "lib_dir", true)?.unwrap(),
@@ -82,6 +83,7 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
             read_string(config.apk_path, "apk_path", false)?,
             read_string(config.data_dir, "data_dir", false)?,
             read_string(config.join_url, "join_url", false)?,
+            read_string(config.preload_path, "preload_path", false)?,
         )
     };
 
@@ -98,6 +100,9 @@ fn args_for(config: &LaunchConfig) -> Result<Command, String> {
     }
     if let Some(join_url) = join_url {
         command.arg("--join-url").arg(join_url);
+    }
+    if let Some(preload_path) = preload_path {
+        command.arg("--preload").arg(preload_path);
     }
     if config.flags & FLAG_GAME_ACTIVITY != 0 || config.flags & FLAG_APP_BRIDGE != 0 {
         command.arg("--game-activity");

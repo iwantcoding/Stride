@@ -18,6 +18,7 @@ typedef struct LaunchConfig {
     const char *apkPath;
     const char *dataDir;
     const char *joinUrl;
+    const char *preloadPath;
 } LaunchConfig;
 
 enum {
