@@ -1,0 +1,62 @@
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace Stride::Client::Offsets {
+
+inline constexpr std::string_view BinaryHash = "606787840e852fcaf8d5707cb1c882246d66036a776ed616841c75f75233343d";
+inline constexpr std::string_view EngineVersion = "2.750.0.2046";
+
+namespace Children {
+inline constexpr std::uintptr_t End = 0x8;
+}
+
+namespace ClassDescriptor {
+inline constexpr std::uintptr_t Name = 0x8;
+}
+
+namespace DataModel {
+inline constexpr std::uintptr_t Singleton = 0x77698C8;
+inline constexpr std::uintptr_t Instance = 0x1F0;
+inline constexpr std::uintptr_t PlaceId = 0x380;
+inline constexpr std::uintptr_t GameLoaded = 0x618;
+}
+
+namespace Instance {
+inline constexpr std::uintptr_t ClassDescriptor = 0x18;
+inline constexpr std::uintptr_t Children = 0x70;
+}
+
+namespace LuaState {
+inline constexpr std::uintptr_t Base = 0x20;
+inline constexpr std::uintptr_t Top = 0x38;
+}
+
+namespace ScriptContext {
+inline constexpr std::uintptr_t GlobalState = 0x470;
+inline constexpr std::uintptr_t VmStride = 0x320;
+inline constexpr std::uintptr_t RequireBypass = 0xB60;
+}
+
+namespace Opcode {
+inline constexpr std::uintptr_t DecodeTable = 0x7A6228;
+inline constexpr std::uintptr_t StdTable = 0x7A6328;
+}
+
+namespace Scheduler {
+inline constexpr std::uintptr_t WaitingHybridScriptsJobStepSlot = 0x7045918;
+}
+
+namespace Codegen {
+[[nodiscard]] inline std::uintptr_t DecryptSelfAdd(std::uintptr_t addr) noexcept
+{
+    const auto low = *reinterpret_cast<const std::uint32_t*>(addr);
+    const auto high = *reinterpret_cast<const std::uint32_t*>(addr + sizeof(std::uint32_t));
+    const auto key = static_cast<std::uint32_t>(addr);
+    return (static_cast<std::uintptr_t>(high - key) << 32) |
+           static_cast<std::uintptr_t>(low - key);
+}
+}
+
+}

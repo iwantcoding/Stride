@@ -1,0 +1,39 @@
+#include <Stride/Bridge/Compilation/Compiler.hpp>
+
+#include <Luau/Compiler.h>
+
+#include <string>
+
+namespace Stride::Bridge::Compilation {
+
+CompileResult CompileSource(const ExecutionRequest& request)
+{
+    std::string source;
+    if (request.options.minBytecodeSize > 0)
+    {
+        // pass >= 512 byte check
+        source = "local _pad = \"";
+        source.append(request.options.minBytecodeSize + 8, 'A');
+        source += "\"\n";
+    }
+    source += request.source;
+
+    Luau::CompileOptions opts{};
+    opts.optimizationLevel = request.options.optimizationLevel;
+    opts.debugLevel = request.options.debugLevel;
+
+    const std::string compiled = Luau::compile(source, opts);
+    if (compiled.empty() || static_cast<unsigned char>(compiled[0]) == 0U)
+    {
+        const std::string error = compiled.size() > 1 ? compiled.substr(1) : "Luau compilation failed.";
+        return {.success = false, .bytecode = {}, .error = error};
+    }
+
+    return {
+        .success = true,
+        .bytecode = std::vector<char>(compiled.begin(), compiled.end()),
+        .error = {},
+    };
+}
+
+}

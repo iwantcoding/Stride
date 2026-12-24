@@ -33,11 +33,58 @@ set_target_properties(StrideRuntime PROPERTIES
   IMPORTED_NO_SONAME TRUE
 )
 
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
+
+add_executable(StrideBytecodeGen
+  tools/BytecodeGen/Main.cpp
+)
+target_compile_features(StrideBytecodeGen PRIVATE cxx_std_20)
+target_link_libraries(StrideBytecodeGen PRIVATE Luau.Compiler)
+
+set(STRIDE_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(STRIDE_INIT_BYTECODE_HEADER "${STRIDE_GENERATED_INCLUDE_DIR}/Stride/Bridge/Generated/InitBytecode.hpp")
+set(STRIDE_INIT_LUAU_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/resources/Luau/init.luau")
+
+add_custom_command(
+  OUTPUT "${STRIDE_INIT_BYTECODE_HEADER}"
+  COMMAND StrideBytecodeGen
+          --input "${STRIDE_INIT_LUAU_SOURCE}"
+          --output "${STRIDE_INIT_BYTECODE_HEADER}"
+          --symbol kInitBytecode
+          --namespace Stride::Bridge::Generated
+          --min-size 512
+  DEPENDS StrideBytecodeGen "${STRIDE_INIT_LUAU_SOURCE}"
+  COMMENT "Compiling resources/Luau/init.luau into InitBytecode.hpp"
+  VERBATIM
+)
+
 add_library(StridePreload SHARED
-  src/Preload/Entry.cpp
+  "${STRIDE_INIT_BYTECODE_HEADER}"
+  src/Bridge/somain.cpp
+  src/Bridge/Bootstrap/Start.cpp
+  src/Bridge/Bootstrap/Worker.cpp
+  src/Bridge/Input/Queue.cpp
+  src/Bridge/Input/Validation.cpp
+  src/Bridge/Compilation/Compiler.cpp
+  src/Bridge/Compilation/Encoder.cpp
+  src/Bridge/Execution/Executor.cpp
+  src/Bridge/Execution/Environment.cpp
+  src/Bridge/Execution/Completion.cpp
+  src/Client/Runtime/BuildProfile.cpp
+  src/Client/Runtime/StateAccess.cpp
+  src/Client/Scheduling/Registration.cpp
+  src/Client/Scheduling/Dispatch.cpp
 )
 target_compile_features(StridePreload PRIVATE cxx_std_20)
-target_include_directories(StridePreload PRIVATE include)
+target_include_directories(StridePreload PRIVATE
+  include
+  "${STRIDE_GENERATED_INCLUDE_DIR}"
+)
+target_link_libraries(StridePreload PRIVATE Luau.Compiler)
 set_target_properties(StridePreload PROPERTIES
   OUTPUT_NAME "stride_preload"
 )

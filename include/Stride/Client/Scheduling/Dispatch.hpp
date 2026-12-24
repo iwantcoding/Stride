@@ -1,0 +1,22 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace Stride::Client::Scheduling {
+
+struct DispatchRequest
+{
+    std::uintptr_t libBase = 0;
+    void* rootState = nullptr;
+    std::string chunkName;
+    std::vector<char> payload;
+    std::function<void(void* thread)> onBeforeLoad;
+    std::function<void(int loadStatus, int resumeStatus)> onComplete;
+};
+
+bool QueueDispatch(DispatchRequest request);
+
+}
