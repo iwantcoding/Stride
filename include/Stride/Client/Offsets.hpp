@@ -31,6 +31,12 @@ inline constexpr std::uintptr_t Children = 0x70;
 namespace LuaState {
 inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Top = 0x38;
+inline constexpr std::uintptr_t Userdata = 0x60;
+}
+
+namespace RobloxExtraSpace {
+inline constexpr std::uintptr_t Capabilities = 0x40;
+inline constexpr std::uintptr_t Identity = 0x78;
 }
 
 namespace ScriptContext {

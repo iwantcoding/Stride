@@ -46,5 +46,9 @@ void Replace(std::uintptr_t libBase, void* thread, int idx);
 
 int GetTop(void* thread);
 void Pop(void* thread, int count);
+void PushNumber(void* thread, double value);
+bool TryGetNumber(void* thread, int idx, double& outValue);
+std::int32_t GetThreadIdentity(void* thread);
+void SetThreadIdentity(void* thread, std::int32_t identity);
 
 }

@@ -249,4 +249,57 @@ void Pop(void* thread, int count)
         static_cast<std::uintptr_t>(count) * 16;
 }
 
+void PushNumber(void* thread, double value)
+{
+    auto* const topAddr = reinterpret_cast<std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
+    const std::uintptr_t slot = *topAddr;
+    *reinterpret_cast<double*>(slot) = value;
+    *reinterpret_cast<std::int32_t*>(slot + 12) = 3; // LUA_TNUMBER
+    *topAddr = slot + 16;
+}
+
+bool TryGetNumber(void* thread, int idx, double& outValue)
+{
+    if (idx <= 0 || idx > GetTop(thread))
+    {
+        return false;
+    }
+
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Base);
+    const std::uintptr_t slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
+    if (*reinterpret_cast<const std::int32_t*>(slot + 12) != 3)
+    {
+        return false;
+    }
+
+    outValue = *reinterpret_cast<const double*>(slot);
+    return true;
+}
+
+std::int32_t GetThreadIdentity(void* thread)
+{
+    const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Userdata);
+    if (extraSpace < 0x10000)
+    {
+        return 0;
+    }
+
+    return *reinterpret_cast<const std::int32_t*>(extraSpace + Offsets::RobloxExtraSpace::Identity);
+}
+
+void SetThreadIdentity(void* thread, std::int32_t identity)
+{
+    const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Userdata);
+    if (extraSpace < 0x10000)
+    {
+        return;
+    }
+
+    *reinterpret_cast<std::int32_t*>(extraSpace + Offsets::RobloxExtraSpace::Identity) = identity;
+}
+
 }

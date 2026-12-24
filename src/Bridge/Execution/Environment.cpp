@@ -37,6 +37,8 @@ void Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
     {
         return;
     }
+
+    Client::Runtime::SetThreadIdentity(thread, 4);
     
     const int type = Client::Runtime::GetField(libBase, thread, Client::Runtime::kRegistryIndex, kEnvRegistryKey);
     if (type == Client::Runtime::kTypeNil)

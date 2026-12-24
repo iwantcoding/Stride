@@ -51,11 +51,22 @@ void OnSchedulerStep(void* /*userData*/)
         resumeStatus = Runtime::ResumeThread(req.libBase, thread, nullptr, 0);
     }
 
+    std::string errorMessage;
+    if (loadStatus != 0 || resumeStatus != 0)
+    {
+        std::size_t errLen = 0;
+        const char* errPtr = Runtime::ToLString(req.libBase, thread, -1, &errLen);
+        if (errPtr != nullptr && errLen > 0)
+        {
+            errorMessage.assign(errPtr, errLen);
+        }
+    }
+
     Runtime::PopThread(req.rootState);
 
     if (req.onComplete)
     {
-        req.onComplete(loadStatus, resumeStatus);
+        req.onComplete(loadStatus, resumeStatus, std::move(errorMessage));
     }
 }
 

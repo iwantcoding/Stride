@@ -1,0 +1,25 @@
+#include <Stride/Bridge/Library/Library.hpp>
+
+#include <atomic>
+
+namespace Stride::Bridge::Library {
+
+namespace {
+
+std::atomic<std::uintptr_t> gLibBase{0};
+
+}
+
+void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
+{
+    gLibBase.store(libBase, std::memory_order_release);
+    RegisterMiscellaneous(env);
+    RegisterReflection(env);
+}
+
+std::uintptr_t GetLibBase() noexcept
+{
+    return gLibBase.load(std::memory_order_acquire);
+}
+
+}

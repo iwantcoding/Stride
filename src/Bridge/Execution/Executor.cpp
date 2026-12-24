@@ -101,14 +101,16 @@ bool Executor::DispatchBytecode(
                 environment->ApplyToThread(libBase, thread);
             }
         },
-        .onComplete = [requestId](int loadStatus, int resumeStatus) {
+        .onComplete = [requestId](int loadStatus, int resumeStatus, std::string error) {
             const bool ok = (loadStatus == 0 && resumeStatus == 0);
             ReportCompletion(ExecutionResult{
                 .requestId = requestId,
                 .status = ok ? ExecutionStatus::Succeeded : ExecutionStatus::RuntimeError,
                 .loadStatus = loadStatus,
                 .resumeStatus = resumeStatus,
-                .message = ok ? std::string{} : std::string{"Luau load or resume returned non-zero status."},
+                .message = ok
+                    ? std::string{}
+                    : (error.empty() ? std::string{"Luau load or resume returned non-zero status."} : std::move(error)),
             });
         },
     };

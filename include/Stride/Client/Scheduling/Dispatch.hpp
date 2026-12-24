@@ -14,7 +14,7 @@ struct DispatchRequest
     std::string chunkName;
     std::vector<char> payload;
     std::function<void(void* thread)> onBeforeLoad;
-    std::function<void(int loadStatus, int resumeStatus)> onComplete;
+    std::function<void(int loadStatus, int resumeStatus, std::string error)> onComplete;
 };
 
 bool QueueDispatch(DispatchRequest request);
