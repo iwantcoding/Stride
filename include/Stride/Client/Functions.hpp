@@ -10,7 +10,14 @@ using LuaContinuation = int (*)(void* L, int status);
 
 using LuaNewThreadFn = void* (*)(void* L);
 using LuauLoadFn = int (*)(void* L, const char* chunkname, const char* data, std::size_t size, int env);
-using LuaResumeFn = int (*)(void* L, void* from, int narg);
+using LuaResumeFn = int (*)(void* L, void* from, int nargs);
+using ScriptContextResumeFn = void* (*)(
+    void* result,
+    void* contextFace,
+    void* const* liveThreadRef,
+    std::uint32_t nargs,
+    std::uint8_t flag,
+    void* callback);
 using LuaPushCClosureKFn = void (*)(void* L, LuaCFunction fn, const char* debugname, int nup, LuaContinuation cont);
 using LuaSetFieldFn = void (*)(void* L, int idx, const char* k);
 using LuaGetFieldFn = int (*)(void* L, int idx, const char* k);
@@ -26,6 +33,7 @@ namespace Luau {
 inline constexpr std::uintptr_t lua_newthread = 0x2452F1C;
 inline constexpr std::uintptr_t luau_load = 0x245547A;
 inline constexpr std::uintptr_t lua_resume = 0x245B857;
+inline constexpr std::uintptr_t ScriptContextResume = 0x24587A4;
 inline constexpr std::uintptr_t lua_pushcclosurek = 0x236554F;
 inline constexpr std::uintptr_t lua_setfield = 0x2364694;
 inline constexpr std::uintptr_t lua_getfield = 0x2365239;

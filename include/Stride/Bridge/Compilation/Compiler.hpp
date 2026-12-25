@@ -15,5 +15,6 @@ struct CompileResult
 };
 
 CompileResult CompileSource(const ExecutionRequest& request);
+CompileResult CompileTaskWrapper();
 
 }

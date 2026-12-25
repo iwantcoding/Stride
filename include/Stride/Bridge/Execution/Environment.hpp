@@ -13,7 +13,7 @@ class Environment
 {
 public:
     void RegisterFunction(std::string name, Client::Functions::LuaCFunction fn);
-    void ApplyToThread(std::uintptr_t libBase, void* thread) const;
+    bool ApplyToThread(std::uintptr_t libBase, void* thread) const;
 
 private:
     struct Entry

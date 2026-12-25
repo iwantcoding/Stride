@@ -63,7 +63,12 @@ void RunStartupWorker(StartupData data)
     Library::RegisterAll(*environment, data.libBase);
 
     const auto profile = Client::Runtime::CreateBuildProfile(data.libBase);
-    const Execution::Executor executor(data.libBase, runtimeState.luaState, profile, std::move(environment));
+    const Execution::Executor executor(
+        data.libBase,
+        runtimeState.scriptContext,
+        runtimeState.luaState,
+        profile,
+        std::move(environment));
     executor.ExecuteBytecode(
         1,
         "@stride_init",

@@ -6,16 +6,19 @@
 #include <Stride/Bridge/Input/Validation.hpp>
 #include <Stride/Client/Scheduling/Dispatch.hpp>
 
+#include <iostream>
 #include <utility>
 
 namespace Stride::Bridge::Execution {
 
 Executor::Executor(
     std::uintptr_t libBase,
+    std::uintptr_t scriptContext,
     void* rootState,
     Client::Runtime::BuildProfile profile,
     std::shared_ptr<Environment> environment)
     : libBase_(libBase)
+    , scriptContext_(scriptContext)
     , rootState_(rootState)
     , profile_(std::move(profile))
     , environment_(environment ? std::move(environment) : std::make_shared<Environment>())
@@ -87,19 +90,33 @@ bool Executor::DispatchBytecode(
         return false;
     }
 
+    auto taskWrapper = Compilation::CompileTaskWrapper();
+    if (!taskWrapper.success || !Compilation::EncodeForClient(taskWrapper.bytecode, profile_))
+    {
+        ReportCompletion(ExecutionResult{
+            .requestId = requestId,
+            .status = ExecutionStatus::EncodingFailed,
+            .message = taskWrapper.success
+                ? std::string{"Failed to encode Luau task wrapper for client VM."}
+                : std::move(taskWrapper.error),
+        });
+        return false;
+    }
+
     const std::uintptr_t libBase = libBase_;
     const std::shared_ptr<Environment> environment = environment_;
 
     Client::Scheduling::DispatchRequest dispatch{
         .libBase = libBase_,
+        .scriptContext = scriptContext_,
         .rootState = rootState_,
         .chunkName = std::move(chunkName),
         .payload = std::move(bytecode),
+        .taskWrapper = std::move(taskWrapper.bytecode),
         .onBeforeLoad = [libBase, environment](void* thread) {
-            if (environment)
-            {
-                environment->ApplyToThread(libBase, thread);
-            }
+            const bool applied = environment && environment->ApplyToThread(libBase, thread);
+            std::clog << "[StrideClient] thread capability setup "
+                      << (applied ? "ok" : "failed") << "\n";
         },
         .onComplete = [requestId](int loadStatus, int resumeStatus, std::string error) {
             const bool ok = (loadStatus == 0 && resumeStatus == 0);

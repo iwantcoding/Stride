@@ -24,12 +24,20 @@ int SetThreadIdentity(void* L)
     return 0;
 }
 
+int SetThreadCapabilities(void* L)
+{
+    const bool ok = Client::Runtime::SetThreadCapabilities(L, 8, ~std::uint64_t{0});
+    Client::Runtime::PushBoolean(L, ok);
+    return 1;
+}
+
 }
 
 void RegisterReflection(Execution::Environment& env)
 {
     env.RegisterFunction("getthreadidentity", &GetThreadIdentity);
     env.RegisterFunction("setthreadidentity", &SetThreadIdentity);
+    env.RegisterFunction("setthreadcapabilities", &SetThreadCapabilities);
 }
 
 }

@@ -4,6 +4,7 @@
 #include <Stride/Client/Offsets.hpp>
 
 #include <atomic>
+#include <iostream>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -25,19 +26,22 @@ HookState gHookState;
 std::uintptr_t HookedWaitingHybridScriptsStep(void* job, void* stats)
 {
     const Functions::JobStepFn origStep = gHookState.origStep;
+    const StepCallback callback = gHookState.callback;
+    void* const userData = gHookState.userData;
+    const bool invokeCallback = gHookState.armed.exchange(false, std::memory_order_acq_rel);
 
-    if (gHookState.armed.exchange(false, std::memory_order_acq_rel))
+    if (invokeCallback)
     {
         auto* const slot = reinterpret_cast<std::uintptr_t*>(
             gHookState.libBase + Offsets::Scheduler::WaitingHybridScriptsJobStepSlot);
         *slot = reinterpret_cast<std::uintptr_t>(origStep);
-
-        if (gHookState.callback != nullptr)
-        {
-            gHookState.callback(gHookState.userData);
-        }
     }
 
+    if (invokeCallback && callback != nullptr)
+    {
+        std::clog << "[StrideClient] WaitingHybridScriptsJob::step callback reached\n";
+        callback(job, userData);
+    }
     return origStep(job, stats);
 }
 
@@ -62,6 +66,7 @@ bool InstallStepHook(std::uintptr_t libBase, StepCallback callback, void* userDa
     gHookState.armed.store(true, std::memory_order_release);
 
     *slot = reinterpret_cast<std::uintptr_t>(&HookedWaitingHybridScriptsStep);
+    std::clog << "[StrideClient] hook installed for WaitingHybridScriptsJob::step\n";
     return true;
 }
 

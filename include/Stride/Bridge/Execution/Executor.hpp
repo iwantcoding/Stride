@@ -18,6 +18,7 @@ class Executor
 public:
     Executor(
         std::uintptr_t libBase,
+        std::uintptr_t scriptContext,
         void* rootState,
         Client::Runtime::BuildProfile profile,
         std::shared_ptr<Environment> environment = nullptr);
@@ -30,6 +31,7 @@ private:
     bool DispatchBytecode(std::uint64_t requestId, std::string chunkName, std::vector<char> bytecode) const;
 
     std::uintptr_t libBase_ = 0;
+    std::uintptr_t scriptContext_ = 0;
     void* rootState_ = nullptr;
     Client::Runtime::BuildProfile profile_;
     std::shared_ptr<Environment> environment_;

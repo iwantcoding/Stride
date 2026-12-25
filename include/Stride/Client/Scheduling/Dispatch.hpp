@@ -10,9 +10,11 @@ namespace Stride::Client::Scheduling {
 struct DispatchRequest
 {
     std::uintptr_t libBase = 0;
+    std::uintptr_t scriptContext = 0;
     void* rootState = nullptr;
     std::string chunkName;
     std::vector<char> payload;
+    std::vector<char> taskWrapper;
     std::function<void(void* thread)> onBeforeLoad;
     std::function<void(int loadStatus, int resumeStatus, std::string error)> onComplete;
 };

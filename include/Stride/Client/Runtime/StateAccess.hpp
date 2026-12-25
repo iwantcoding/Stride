@@ -1,7 +1,9 @@
 #pragma once
 
 #include <Stride/Client/Functions.hpp>
+#include <Stride/Client/Offsets.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -18,6 +20,15 @@ struct RuntimeState
     void* luaState = nullptr;
 };
 
+struct LiveThreadRef
+{
+    std::array<std::byte, Offsets::LiveThreadRef::Thread> reserved{};
+    void* thread = nullptr;
+};
+
+static_assert(sizeof(LiveThreadRef) == Offsets::LiveThreadRef::Size);
+static_assert(offsetof(LiveThreadRef, thread) == Offsets::LiveThreadRef::Thread);
+
 bool TryAcquireDataModel(std::uintptr_t libBase, std::uintptr_t& outDataModel);
 bool TryAcquireScriptContext(std::uintptr_t dataModel, std::uintptr_t& outScriptContext);
 bool TryAcquireLuaState(std::uintptr_t scriptContext, void*& outLuaState);
@@ -31,7 +42,12 @@ int LoadBytecode(
     const char* data,
     std::size_t size,
     int env);
-int ResumeThread(std::uintptr_t libBase, void* thread, void* from, int narg);
+int ResumeThread(std::uintptr_t libBase, void* thread, void* from, int nargs);
+int ResumeThroughScriptContext(
+    std::uintptr_t libBase,
+    std::uintptr_t scriptContext,
+    void* thread,
+    std::uint32_t nargs);
 void PopThread(void* rootState);
 
 void PushCFunction(std::uintptr_t libBase, void* thread, Functions::LuaCFunction fn, const char* debugName);
@@ -47,8 +63,11 @@ void Replace(std::uintptr_t libBase, void* thread, int idx);
 int GetTop(void* thread);
 void Pop(void* thread, int count);
 void PushNumber(void* thread, double value);
+void PushBoolean(void* thread, bool value);
 bool TryGetNumber(void* thread, int idx, double& outValue);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
+bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities);
+bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* capabilities);
 
 }
