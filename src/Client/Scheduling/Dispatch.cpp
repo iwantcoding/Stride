@@ -1,5 +1,7 @@
 #include <Stride/Client/Scheduling/Dispatch.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Stride/Client/Runtime/StateAccess.hpp>
 #include <Stride/Client/Scheduling/Registration.hpp>
 
@@ -194,7 +196,7 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         Runtime::kGlobalsIndex,
         "__stride_task_scheduled");
 
-    std::clog << "[StrideClient] loading bytecode (" << request.payload.size() << ")\n";
+    Diagnostics::Debug("client: loading bytecode (", request.payload.size(), ")");
     int loadStatus = Runtime::LoadBytecode(
         request.libBase,
         thread,
@@ -225,9 +227,9 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
 
     const bool userCapabilitiesSet = Runtime::SetTopClosureCapabilities(thread, -1, &kMaxCapabilities);
     const bool wrapperCapabilitiesSet = Runtime::SetTopClosureCapabilities(thread, -2, &kMaxCapabilities);
-    std::clog << "[StrideClient] closure capability setup user="
-              << (userCapabilitiesSet ? "ok" : "failed")
-              << " wrapper=" << (wrapperCapabilitiesSet ? "ok" : "failed") << "\n";
+    Diagnostics::Debug("client: closure capability setup user=",
+                        userCapabilitiesSet ? "ok" : "failed",
+                        " wrapper=", wrapperCapabilitiesSet ? "ok" : "failed");
     if (!userCapabilitiesSet || !wrapperCapabilitiesSet)
     {
         FinishActiveRequest(
@@ -241,16 +243,16 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
     }
 
     gPendingDispatch.submissionInProgress = true;
-    std::clog << "[StrideClient] handing off to task.defer\n";
+    Diagnostics::Debug("client: handing off to task.defer");
     const int resumeStatus = Runtime::ResumeThroughScriptContext(
         request.libBase,
         request.scriptContext,
         thread,
         1);
     gPendingDispatch.submissionInProgress = false;
-    std::clog << "[StrideClient] handoff status=" << resumeStatus
-              << " scheduled=" << (gPendingDispatch.taskScheduled ? "yes" : "no")
-              << " callback=" << (gPendingDispatch.completionReady ? "yes" : "no") << "\n";
+    Diagnostics::Debug("client: handoff status=", resumeStatus,
+                        " scheduled=", gPendingDispatch.taskScheduled ? "yes" : "no",
+                        " callback=", gPendingDispatch.completionReady ? "yes" : "no");
 
     if (gPendingDispatch.completionReady)
     {
@@ -308,7 +310,7 @@ bool QueueDispatch(DispatchRequest request)
         return false;
     }
 
-    std::clog << "[StrideClient] queued bytecode (" << payloadSize << ")\n";
+    Diagnostics::Debug("client: queued bytecode (", payloadSize, ")");
     return true;
 }
 

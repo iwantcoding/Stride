@@ -45,31 +45,7 @@ local userChunk = ...
 task.defer(function()
     local ok, err = xpcall(function()
         setthreadidentity(8)
-        local capsOk = setthreadcapabilities()
-        print("identity:", getthreadidentity(), "caps:", capsOk)
-
-        local function probe(label, fn)
-            local ok, res = pcall(fn)
-            print("[probe]", label, "ok=" .. tostring(ok), "type=" .. type(res), "value=" .. tostring(res))
-        end
-
-        print("[probe] game=" .. tostring(game) .. " type=" .. type(game))
-        probe("game.ClassName", function() return game.ClassName end)
-        probe("game.Name", function() return game.Name end)
-        probe("GetService Players", function() return game:GetService("Players") end)
-        probe("game.Players", function() return game.Players end)
-        probe("FindService Players", function() return game:FindService("Players") end)
-        probe("GetService Workspace", function() return game:GetService("Workspace") end)
-        probe("GetService Lighting", function() return game:GetService("Lighting") end)
-        probe("child count", function()
-            local n = 0
-            for _, c in ipairs(game:GetChildren()) do
-                n = n + 1
-                print("[probe]   child", c.ClassName, c.Name)
-            end
-            return n
-        end)
-
+        setthreadcapabilities()
         return userChunk()
     end, function(problem)
         return tostring(problem)

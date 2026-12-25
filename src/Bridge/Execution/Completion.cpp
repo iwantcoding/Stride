@@ -1,6 +1,8 @@
 #include <Stride/Bridge/Execution/Completion.hpp>
 
-#include <iostream>
+#include <Stride/Diagnostics/Logger.hpp>
+
+#include <string>
 
 namespace Stride::Bridge::Execution {
 
@@ -30,15 +32,23 @@ const char* StatusName(ExecutionStatus status)
 
 void ReportCompletion(const ExecutionResult& result)
 {
-    std::clog << "[StrideBridge] request=" << result.requestId
-              << " status=" << StatusName(result.status)
-              << " loadStatus=" << result.loadStatus
-              << " resumeStatus=" << result.resumeStatus;
+    std::string message = "bridge: request=" + std::to_string(result.requestId) +
+        " status=" + StatusName(result.status) +
+        " loadStatus=" + std::to_string(result.loadStatus) +
+        " resumeStatus=" + std::to_string(result.resumeStatus);
     if (!result.message.empty())
     {
-        std::clog << " message=\"" << result.message << "\"";
+        message += " message=\"" + result.message + "\"";
     }
-    std::clog << '\n';
+
+    if (result.status == ExecutionStatus::Succeeded)
+    {
+        Diagnostics::Info(message);
+    }
+    else
+    {
+        Diagnostics::Error(message);
+    }
 }
 
 }

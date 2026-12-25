@@ -1,5 +1,7 @@
 #include <Stride/Bridge/Execution/Executor.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Stride/Bridge/Compilation/Compiler.hpp>
 #include <Stride/Bridge/Compilation/Encoder.hpp>
 #include <Stride/Bridge/Execution/Completion.hpp>
@@ -115,8 +117,7 @@ bool Executor::DispatchBytecode(
         .taskWrapper = std::move(taskWrapper.bytecode),
         .onBeforeLoad = [libBase, environment](void* thread) {
             const bool applied = environment && environment->ApplyToThread(libBase, thread);
-            std::clog << "[StrideClient] thread capability setup "
-                      << (applied ? "ok" : "failed") << "\n";
+            Diagnostics::Debug("client: thread capability setup ", applied ? "ok" : "failed");
         },
         .onComplete = [requestId](int loadStatus, int resumeStatus, std::string error) {
             const bool ok = (loadStatus == 0 && resumeStatus == 0);

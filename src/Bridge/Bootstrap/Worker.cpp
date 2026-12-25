@@ -1,5 +1,7 @@
 #include <Stride/Bridge/Bootstrap/Startup.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Stride/Bridge/Execution/Environment.hpp>
 #include <Stride/Bridge/Execution/Executor.hpp>
 #include <Stride/Bridge/Generated/InitBytecode.hpp>
@@ -18,9 +20,8 @@ namespace Stride::Bridge::Bootstrap {
 void RunStartupWorker(StartupData data)
 {
     void* const jniOnLoad = data.resolveSymbol != nullptr ? data.resolveSymbol("JNI_OnLoad") : nullptr;
-    std::clog << "[StrideBridge] initialized (libBase=0x" << std::hex << data.libBase
-              << ", code=0x" << data.codeBase << "+0x" << data.codeSize
-              << ", JNI_OnLoad=" << jniOnLoad << std::dec << ")\n";
+    Diagnostics::Info("bridge: initialized libBase=", Diagnostics::Hex(data.libBase), " code=", Diagnostics::Hex(data.codeBase),
+                      "+", Diagnostics::Hex(data.codeSize), " JNI_OnLoad=", jniOnLoad);
 
     Client::Runtime::RuntimeState runtimeState{};
     bool settled = false;
@@ -51,13 +52,13 @@ void RunStartupWorker(StartupData data)
 
     if (runtimeState.luaState == nullptr)
     {
-        std::clog << "[StrideBridge] timed out waiting for ScriptContext/lua_State\n";
+        Diagnostics::Error("bridge: timed out waiting for ScriptContext/lua_State");
         return;
     }
 
     // if we execute too early before game fully loads, our script may not run properly
     // for example print("hello son") wouldn't print anything 
-    std::this_thread::sleep_for(std::chrono::seconds{1});
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
 
     auto environment = std::make_shared<Execution::Environment>();
     Library::RegisterAll(*environment, data.libBase);

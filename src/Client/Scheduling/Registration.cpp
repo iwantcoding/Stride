@@ -1,5 +1,7 @@
 #include <Stride/Client/Scheduling/Registration.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Stride/Client/Functions.hpp>
 #include <Stride/Client/Offsets.hpp>
 
@@ -39,7 +41,7 @@ std::uintptr_t HookedWaitingHybridScriptsStep(void* job, void* stats)
 
     if (invokeCallback && callback != nullptr)
     {
-        std::clog << "[StrideClient] WaitingHybridScriptsJob::step callback reached\n";
+        Diagnostics::Debug("client: WaitingHybridScriptsJob::step callback reached");
         callback(job, userData);
     }
     return origStep(job, stats);
@@ -66,7 +68,7 @@ bool InstallStepHook(std::uintptr_t libBase, StepCallback callback, void* userDa
     gHookState.armed.store(true, std::memory_order_release);
 
     *slot = reinterpret_cast<std::uintptr_t>(&HookedWaitingHybridScriptsStep);
-    std::clog << "[StrideClient] hook installed for WaitingHybridScriptsJob::step\n";
+    Diagnostics::Debug("client: hook installed for WaitingHybridScriptsJob::step");
     return true;
 }
 

@@ -1,12 +1,13 @@
 #include <Stride/Client/Runtime/StateAccess.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Stride/Client/Functions.hpp>
 #include <Stride/Client/Offsets.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstring>
-#include <iostream>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
@@ -374,11 +375,13 @@ bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t ca
 
 bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* capabilities)
 {
+    // GC type tags for this build, verified against the running client.
+    constexpr std::uint8_t kLuaClosureTag = 7;
+    constexpr std::uint8_t kLuauProtoTag = 14;
+
     if (thread == nullptr || capabilities == nullptr)
     {
-        std::clog << "[StrideClient] SetTopClosureCapabilities failed: null arg"
-                  << " thread=" << thread
-                  << " capabilities=" << capabilities << "\n";
+        Diagnostics::Error("SetTopClosureCapabilities: null thread or capabilities");
         return false;
     }
 
@@ -386,52 +389,29 @@ bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* cap
     const int absoluteIndex = index > 0 ? index : top + index + 1;
     if (absoluteIndex <= 0 || absoluteIndex > top)
     {
-        std::clog << "[StrideClient] SetTopClosureCapabilities failed: invalid index"
-                  << " index=" << index
-                  << " top=" << top
-                  << " absoluteIndex=" << absoluteIndex << "\n";
+        Diagnostics::Error("SetTopClosureCapabilities: invalid index ", index, " (top=", top, ")");
         return false;
     }
 
     const auto state = reinterpret_cast<std::uintptr_t>(thread);
     const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
     const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
-    const auto slotTag = *reinterpret_cast<const std::int32_t*>(slot + 12);
     const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
-    if (closure < 0x10000 || *reinterpret_cast<const std::uint8_t*>(closure + 1) != 7 ||
+    if (closure < 0x10000 ||
+        *reinterpret_cast<const std::uint8_t*>(closure + 1) != kLuaClosureTag ||
         *reinterpret_cast<const std::uint8_t*>(closure + 3) != 0)
     {
-        std::clog << "[StrideClient] SetTopClosureCapabilities failed: closure check"
-                  << " index=" << index
-                  << " slotTag=" << slotTag
-                  << " closure=0x" << std::hex << closure << std::dec;
-        if (closure >= 0x10000)
-        {
-            std::clog << " b0=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(closure + 0))
-                      << " b1=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(closure + 1))
-                      << " b2=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(closure + 2))
-                      << " b3=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(closure + 3));
-        }
-        std::clog << "\n";
+        Diagnostics::Error("SetTopClosureCapabilities: closure check failed (index=", index,
+                           ", closure=", Diagnostics::Hex(closure), ")");
         return false;
     }
 
     const auto rootProto = *reinterpret_cast<const std::uintptr_t*>(
         closure + Offsets::LuauClosure::Prototype);
-    if (rootProto < 0x10000 || *reinterpret_cast<const std::uint8_t*>(rootProto + 1) != 14)
+    if (rootProto < 0x10000 || *reinterpret_cast<const std::uint8_t*>(rootProto + 1) != kLuauProtoTag)
     {
-        std::clog << "[StrideClient] SetTopClosureCapabilities failed: proto check"
-                  << " index=" << index
-                  << " closure=0x" << std::hex << closure
-                  << " rootProto=0x" << rootProto << std::dec;
-        if (rootProto >= 0x10000)
-        {
-            std::clog << " b0=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(rootProto + 0))
-                      << " b1=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(rootProto + 1))
-                      << " b2=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(rootProto + 2))
-                      << " b3=" << static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(rootProto + 3));
-        }
-        std::clog << "\n";
+        Diagnostics::Error("SetTopClosureCapabilities: proto check failed (index=", index,
+                           ", rootProto=", Diagnostics::Hex(rootProto), ")");
         return false;
     }
 
@@ -452,10 +432,8 @@ bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* cap
             proto + Offsets::LuauPrototype::SizeChildPrototypes);
         if (childCount < 0 || childCount > 100000)
         {
-            std::clog << "[StrideClient] SetTopClosureCapabilities failed: invalid childCount"
-                      << " index=" << index
-                      << " proto=0x" << std::hex << proto << std::dec
-                      << " childCount=" << childCount << "\n";
+            Diagnostics::Error("SetTopClosureCapabilities: invalid child count ", childCount,
+                               " (index=", index, ", proto=", Diagnostics::Hex(proto), ")");
             return false;
         }
 
@@ -468,11 +446,8 @@ bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* cap
             proto + Offsets::LuauPrototype::ChildPrototypes);
         if (children < 0x10000)
         {
-            std::clog << "[StrideClient] SetTopClosureCapabilities failed: invalid children ptr"
-                      << " index=" << index
-                      << " proto=0x" << std::hex << proto
-                      << " children=0x" << children << std::dec
-                      << " childCount=" << childCount << "\n";
+            Diagnostics::Error("SetTopClosureCapabilities: invalid child prototype array (index=", index,
+                               ", proto=", Diagnostics::Hex(proto), ", childCount=", childCount, ")");
             return false;
         }
 
