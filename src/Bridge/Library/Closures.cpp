@@ -42,6 +42,15 @@ int IsLClosure(void* L)
     return 1;
 }
 
+int IsExecutorClosure(void* L)
+{
+    bool isExecutorClosure = false;
+    const bool isClosure =
+        Client::Runtime::TryIsExecutorClosure(L, 1, isExecutorClosure);
+    Client::Runtime::PushBoolean(L, isClosure && isExecutorClosure);
+    return 1;
+}
+
 }
 
 int LoadString(void* L)
@@ -80,16 +89,21 @@ int LoadString(void* L)
         return ReturnFailure(libBase, L, "loadstring: failed to encode bytecode for client VM");
     }
 
+    const int environmentIndex = Client::Runtime::GetTop(L) + 1;
+    if (!Client::Runtime::PushCallerEnvironment(L))
+    {
+        return ReturnFailure(libBase, L, "loadstring: could not read the calling closure environment");
+    }
+
     const int loadStatus = Client::Runtime::LoadBytecode(
         libBase,
         L,
         chunkName.c_str(),
         compiled.bytecode.data(),
         compiled.bytecode.size(),
-        0);
+        environmentIndex);
     if (loadStatus != 0)
     {
-
         std::size_t messageLength = 0;
         const char* messageText = Client::Runtime::ToLString(libBase, L, -1, &messageLength);
         std::string message = messageText != nullptr
@@ -105,7 +119,7 @@ int LoadString(void* L)
             &Client::Runtime::kScriptCapabilities))
     {
         Client::Runtime::Pop(L, 1);
-        return ReturnFailure(libBase, L, "loadstring: could not restrict capabilities of the loaded chunk");
+        return ReturnFailure(libBase, L, "loadstring: failed to initialize closure capabilities");
     }
 
     return 1;
@@ -116,6 +130,7 @@ void RegisterClosures(Execution::Environment& env)
     env.RegisterFunction("loadstring", &LoadString);
     env.RegisterFunction("iscclosure", &IsCClosure);
     env.RegisterFunction("islclosure", &IsLClosure);
+    env.RegisterFunction("isexecutorclosure", &IsExecutorClosure);
 }
 
 }

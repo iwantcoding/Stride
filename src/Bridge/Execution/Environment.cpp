@@ -39,13 +39,27 @@ bool Environment::ApplyToThread(
         return false;
     }
 
-    Client::Runtime::CreateTable(libBase, thread, 0, 0);
-    Client::Runtime::CreateTable(libBase, thread, 0, 1);
-    Client::Runtime::PushValue(libBase, thread, Client::Runtime::kGlobalsIndex);
-    Client::Runtime::SetField(libBase, thread, -2, "__index");
-    Client::Runtime::SetMetaTable(libBase, thread, -2);
-
-    Client::Runtime::Replace(libBase, thread, Client::Runtime::kGlobalsIndex);
+    const int robloxEnvironmentType = Client::Runtime::GetField(
+        libBase,
+        thread,
+        Client::Runtime::kRegistryIndex,
+        kRobloxEnvironmentRegistryKey);
+    if (robloxEnvironmentType == Client::Runtime::kTypeNil)
+    {
+        Client::Runtime::Pop(thread, 1);
+        Client::Runtime::PushValue(libBase, thread, Client::Runtime::kGlobalsIndex);
+        Client::Runtime::PushValue(libBase, thread, -1);
+        Client::Runtime::SetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            kRobloxEnvironmentRegistryKey);
+        Client::Runtime::Pop(thread, 1);
+    }
+    else
+    {
+        Client::Runtime::Pop(thread, 1);
+    }
 
     std::vector<Entry> snapshot;
     {
@@ -69,7 +83,26 @@ bool Environment::ApplyToThread(
             thread,
             Client::Runtime::kRegistryIndex,
             kExecutorEnvironmentRegistryKey);
+
+        Client::Runtime::CreateTable(libBase, thread, 0, 1);
+        Client::Runtime::GetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            kRobloxEnvironmentRegistryKey);
+        Client::Runtime::SetField(libBase, thread, -2, "__index");
+        Client::Runtime::SetMetaTable(libBase, thread, -2);
     }
+
+    Client::Runtime::CreateTable(libBase, thread, 0, 0);
+    Client::Runtime::CreateTable(libBase, thread, 0, 1);
+    Client::Runtime::PushValue(libBase, thread, -3);
+    Client::Runtime::SetField(libBase, thread, -2, "__index");
+    Client::Runtime::SetMetaTable(libBase, thread, -2);
+
+    Client::Runtime::PushValue(libBase, thread, -1);
+    Client::Runtime::SetField(libBase, thread, -2, "_G");
+    Client::Runtime::Replace(libBase, thread, Client::Runtime::kGlobalsIndex);
 
     for (const auto& entry : snapshot)
     {

@@ -6,6 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace Stride::Client::Runtime {
 
@@ -33,6 +35,9 @@ bool TryAcquireDataModel(std::uintptr_t libBase, std::uintptr_t& outDataModel);
 bool TryAcquireScriptContext(std::uintptr_t dataModel, std::uintptr_t& outScriptContext);
 bool TryAcquireLuaState(std::uintptr_t scriptContext, void*& outLuaState);
 bool TryAcquireRuntimeState(std::uintptr_t libBase, RuntimeState& outState);
+std::optional<std::string_view> ReadString(
+    std::uintptr_t address,
+    std::size_t maxLength);
 
 void* NewThread(std::uintptr_t libBase, void* rootState);
 int LoadBytecode(
@@ -56,6 +61,7 @@ int GetField(std::uintptr_t libBase, void* thread, int idx, const char* key);
 void PushLString(std::uintptr_t libBase, void* thread, const char* str, std::size_t len);
 const char* ToLString(std::uintptr_t libBase, void* thread, int idx, std::size_t* len);
 void PushValue(std::uintptr_t libBase, void* thread, int idx);
+bool PushCallerEnvironment(void* thread);
 bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
@@ -68,6 +74,7 @@ void PushNumber(void* thread, double value);
 void PushBoolean(void* thread, bool value);
 bool TryGetNumber(void* thread, int idx, double& outValue);
 bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure);
+bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
 bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities);

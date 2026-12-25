@@ -36,11 +36,29 @@ int GetGenv(void* L)
     return 1;
 }
 
+int GetRenv(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (libBase == 0)
+    {
+        Diagnostics::Error("getrenv: No base available");
+        return 0;
+    }
+
+    Client::Runtime::GetField(
+        libBase,
+        L,
+        Client::Runtime::kRegistryIndex,
+        Execution::kRobloxEnvironmentRegistryKey);
+    return 1;
+}
+
 }
 
 void RegisterEnvironment(Execution::Environment& env)
 {
     env.RegisterFunction("getgenv", &GetGenv);
+    env.RegisterFunction("getrenv", &GetRenv);
 }
 
 }

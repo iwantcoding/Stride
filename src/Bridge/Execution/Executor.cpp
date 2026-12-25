@@ -129,7 +129,7 @@ bool Executor::DispatchBytecode(
                     : FunctionAccess::Script;
             const bool applied =
                 environment && environment->ApplyToThread(libBase, thread, threadAccess);
-            Diagnostics::Debug("client: thread capability setup ", applied ? "ok" : "failed");
+            Diagnostics::Debug("client: thread environment setup ", applied ? "ok" : "failed");
             return applied;
         },
         .onComplete = [requestId](int loadStatus, int resumeStatus, std::string error) {

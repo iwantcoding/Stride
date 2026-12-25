@@ -16,10 +16,20 @@ namespace ClassDescriptor {
 inline constexpr std::uintptr_t Name = 0x8;
 }
 
+namespace ByteCode {
+inline constexpr std::uintptr_t Owner = 0x8;
+inline constexpr std::uintptr_t String = 0x18;
+}
+
 namespace Closure {
 inline constexpr std::uintptr_t Tt = 0x1;
 inline constexpr std::uintptr_t IsC = 0x3;
+inline constexpr std::uintptr_t Env = 0x10;
 inline constexpr std::uint8_t GcType = 7;
+}
+
+namespace CallInfo {
+inline constexpr std::uintptr_t Func = 0x10;
 }
 
 namespace DataModel {
@@ -30,19 +40,40 @@ inline constexpr std::uintptr_t GameLoaded = 0x618;
 }
 
 namespace Instance {
+inline constexpr std::uintptr_t This = 0x8;
 inline constexpr std::uintptr_t ClassDescriptor = 0x18;
 inline constexpr std::uintptr_t Children = 0x70;
 }
 
+namespace Script {
+inline constexpr std::uintptr_t Source = 0x160;
+}
+
+namespace LocalScript {
+inline constexpr std::uintptr_t Source = 0x160;
+}
+
+namespace ModuleScript {
+inline constexpr std::uintptr_t Source = 0x108;
+}
+
 namespace LuaState {
 inline constexpr std::uintptr_t Base = 0x20;
+inline constexpr std::uintptr_t Ci = 0x30;
 inline constexpr std::uintptr_t Top = 0x38;
 inline constexpr std::uintptr_t Userdata = 0x60;
+inline constexpr std::uintptr_t GlobalTable = 0x68;
 }
 
 namespace TValue {
 inline constexpr std::uintptr_t Type = 0xC;
+inline constexpr std::int32_t Table = 6;
 inline constexpr std::int32_t Function = 7;
+inline constexpr std::int32_t Userdata = 8;
+}
+
+namespace LuauUserdata {
+inline constexpr std::uintptr_t Data = 0x10;
 }
 
 namespace LuauClosure {

@@ -16,34 +16,6 @@ namespace Stride::Client::Runtime {
 
 namespace {
 
-std::string_view ReadLibCxxString(std::uintptr_t addr)
-{
-    if (addr < 0x10000)
-    {
-        return {};
-    }
-    const auto* raw = reinterpret_cast<const std::uint8_t*>(addr);
-    if ((raw[0] & 1U) == 0U)
-    {
-        const std::size_t len = static_cast<std::size_t>(raw[0] >> 1U);
-        if (len > 22)
-        {
-            return {};
-        }
-        return {reinterpret_cast<const char*>(raw + 1), len};
-    }
-
-    std::size_t len = 0;
-    const char* ptr = nullptr;
-    std::memcpy(&len, raw + 8, sizeof(len));
-    std::memcpy(&ptr, raw + 16, sizeof(ptr));
-    if (len == 0 || len > 256 || ptr == nullptr)
-    {
-        return {};
-    }
-    return {ptr, len};
-}
-
 std::uintptr_t FindFirstChildOfClass(std::uintptr_t instance, std::string_view className)
 {
     const auto childrenVec = *reinterpret_cast<const std::uintptr_t*>(instance + Offsets::Instance::Children);
@@ -72,7 +44,8 @@ std::uintptr_t FindFirstChildOfClass(std::uintptr_t instance, std::string_view c
             continue;
         }
         const auto namePtr = *reinterpret_cast<const std::uintptr_t*>(cd + Offsets::ClassDescriptor::Name);
-        if (ReadLibCxxString(namePtr) == className)
+        const auto name = ReadString(namePtr, 256);
+        if (name && *name == className)
         {
             return child;
         }
@@ -81,6 +54,50 @@ std::uintptr_t FindFirstChildOfClass(std::uintptr_t instance, std::string_view c
     return 0;
 }
 
+}
+
+std::optional<std::string_view> ReadString(
+    std::uintptr_t address,
+    std::size_t maxLength)
+{
+    constexpr std::uintptr_t kMinUserAddress = 0x10000;
+    constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
+    constexpr std::size_t kStringObjectSize = 24;
+
+    if (address < kMinUserAddress ||
+        address > kMaxUserAddress - (kStringObjectSize - 1))
+    {
+        return std::nullopt;
+    }
+
+    const auto* const raw = reinterpret_cast<const std::uint8_t*>(address);
+    if ((raw[0] & 1U) == 0U)
+    {
+        const std::size_t length = raw[0] >> 1U;
+        if (length > 22 || length > maxLength)
+        {
+            return std::nullopt;
+        }
+        return std::string_view(reinterpret_cast<const char*>(raw + 1), length);
+    }
+
+    std::size_t length = 0;
+    const char* data = nullptr;
+    std::memcpy(&length, raw + 8, sizeof(length));
+    std::memcpy(&data, raw + 16, sizeof(data));
+    const auto dataAddress = reinterpret_cast<std::uintptr_t>(data);
+    if (length > maxLength ||
+        (length > 0 &&
+         (dataAddress < kMinUserAddress ||
+          dataAddress > kMaxUserAddress ||
+          length - 1 > kMaxUserAddress - dataAddress)))
+    {
+        return std::nullopt;
+    }
+
+    return length == 0
+        ? std::string_view{}
+        : std::string_view(data, length);
 }
 
 bool TryAcquireDataModel(std::uintptr_t libBase, std::uintptr_t& outDataModel)
@@ -256,6 +273,56 @@ void PushValue(std::uintptr_t libBase, void* thread, int idx)
     pushValue(thread, idx);
 }
 
+bool PushCallerEnvironment(void* thread)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto callInfo = *reinterpret_cast<const std::uintptr_t*>(
+        state + Offsets::LuaState::Ci);
+    if (callInfo < 0x10000)
+    {
+        return false;
+    }
+
+    const auto functionSlot = *reinterpret_cast<const std::uintptr_t*>(
+        callInfo + Offsets::CallInfo::Func);
+    if (functionSlot < 0x10000 ||
+        *reinterpret_cast<const std::int32_t*>(functionSlot + Offsets::TValue::Type) !=
+            Offsets::TValue::Function)
+    {
+        return false;
+    }
+
+    const auto closure = *reinterpret_cast<const std::uintptr_t*>(functionSlot);
+    if (closure < 0x10000 ||
+        *reinterpret_cast<const std::uint8_t*>(closure + Offsets::Closure::Tt) !=
+            Offsets::Closure::GcType)
+    {
+        return false;
+    }
+
+    const auto environment = *reinterpret_cast<const std::uintptr_t*>(
+        closure + Offsets::Closure::Env);
+    if (environment < 0x10000)
+    {
+        return false;
+    }
+
+    auto* const topAddress = reinterpret_cast<std::uintptr_t*>(
+        state + Offsets::LuaState::Top);
+    const std::uintptr_t slot = *topAddress;
+    *reinterpret_cast<std::uintptr_t*>(slot) = environment;
+    *reinterpret_cast<std::uint32_t*>(slot + 8) = 0;
+    *reinterpret_cast<std::int32_t*>(slot + Offsets::TValue::Type) =
+        Offsets::TValue::Table;
+    *topAddress = slot + 16;
+    return true;
+}
+
 bool PushNil(std::uintptr_t libBase, void* thread)
 {
     if (Functions::Luau::lua_pushnil == 0)
@@ -380,6 +447,31 @@ bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
     }
 
     outIsCClosure = isCClosure != 0;
+    return true;
+}
+
+bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure)
+{
+    bool isCClosure = false;
+    if (!TryGetClosureType(thread, idx, isCClosure))
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const auto slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
+    const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
+    const auto closureEnvironment = *reinterpret_cast<const std::uintptr_t*>(
+        closure + Offsets::Closure::Env);
+    const auto threadGlobalTable = *reinterpret_cast<const std::uintptr_t*>(
+        state + Offsets::LuaState::GlobalTable);
+    if (closureEnvironment < 0x10000 || threadGlobalTable < 0x10000)
+    {
+        return false;
+    }
+
+    outIsExecutorClosure = closureEnvironment == threadGlobalTable;
     return true;
 }
 

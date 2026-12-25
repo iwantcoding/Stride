@@ -17,6 +17,8 @@ enum class FunctionAccess : std::uint8_t
 
 inline constexpr char kExecutorEnvironmentRegistryKey[] =
     "__stride_executor_global_environment";
+inline constexpr char kRobloxEnvironmentRegistryKey[] =
+    "__stride_roblox_global_environment";
 
 class Environment
 {

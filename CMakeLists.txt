@@ -10,12 +10,17 @@ include(FetchContent)
 
 FetchContent_Declare(
   winux
-  URL https://github.com/Past-Horizon/Winux/archive/refs/tags/v1.5.0.zip
+  URL https://github.com/Past-Horizon/Winux/archive/refs/tags/v1.6.0.zip
 )
 FetchContent_MakeAvailable(winux)
 set_target_properties(Winux minizip-ng Cudev PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(cargoOut "${CMAKE_BINARY_DIR}/cargo")
+
+find_library(ZSTD_LIBRARY NAMES zstd)
+if(NOT ZSTD_LIBRARY)
+  message(FATAL_ERROR "Zstandard library (libzstd) is required for script bytecode decoding")
+endif()
 
 add_custom_target(StrideRuntimeBuild
   COMMAND cargo build --release -p cordial-runtime --lib --bin cordial-run
@@ -79,6 +84,7 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
   src/Bridge/Library/Miscellaneous.cpp
+  src/Bridge/Library/Scripts.cpp
   src/Bridge/Library/Reflection.cpp
   src/Bridge/Library/Closures.cpp
   src/Client/Runtime/BuildProfile.cpp
@@ -92,7 +98,7 @@ target_include_directories(StridePreload PRIVATE
   include
   "${STRIDE_GENERATED_INCLUDE_DIR}"
 )
-target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux)
+target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux "${ZSTD_LIBRARY}")
 set_target_properties(StridePreload PROPERTIES
   OUTPUT_NAME "stride_preload"
 )

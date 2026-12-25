@@ -1,4 +1,5 @@
 -- Script Runner GUI (Modernized & Overflow-Fixed)
+assert(setthreadcapabilities(), "Stride failed to initialize internal capabilities")
 setthreadcapabilities = nil
 
 local Players = game:GetService("Players")

@@ -1,0 +1,288 @@
+#include <Stride/Bridge/Library/Library.hpp>
+
+#include <Stride/Client/Offsets.hpp>
+#include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
+
+#include <zstd.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace Stride::Bridge::Library {
+namespace {
+
+constexpr std::uintptr_t kMinUserAddress = 0x10000;
+constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
+constexpr std::size_t kMaxBytecodeSize = 16 * 1024 * 1024;
+
+bool IsUserPointer(std::uintptr_t pointer)
+{
+    return pointer >= kMinUserAddress && pointer <= kMaxUserAddress;
+}
+
+std::uint32_t ReadLe32(const std::uint8_t* bytes)
+{
+    return static_cast<std::uint32_t>(bytes[0]) |
+        (static_cast<std::uint32_t>(bytes[1]) << 8U) |
+        (static_cast<std::uint32_t>(bytes[2]) << 16U) |
+        (static_cast<std::uint32_t>(bytes[3]) << 24U);
+}
+
+std::uint32_t RotateLeft(std::uint32_t value, int count)
+{
+    return (value << count) | (value >> (32 - count));
+}
+
+std::uint32_t ComputeXxh32(const std::uint8_t* data, std::size_t size)
+{
+    constexpr std::uint32_t kPrime1 = 0x9E3779B1U;
+    constexpr std::uint32_t kPrime2 = 0x85EBCA77U;
+    constexpr std::uint32_t kPrime3 = 0xC2B2AE3DU;
+    constexpr std::uint32_t kPrime4 = 0x27D4EB2FU;
+    constexpr std::uint32_t kPrime5 = 0x165667B1U;
+    constexpr std::uint32_t kSeed = 42U;
+
+    std::size_t offset = 0;
+    std::uint32_t hash = 0;
+    if (size >= 16)
+    {
+        std::uint32_t v1 = kSeed + kPrime1 + kPrime2;
+        std::uint32_t v2 = kSeed + kPrime2;
+        std::uint32_t v3 = kSeed;
+        std::uint32_t v4 = kSeed - kPrime1;
+        const std::size_t limit = size - 16;
+        while (offset <= limit)
+        {
+            v1 = RotateLeft(v1 + ReadLe32(data + offset) * kPrime2, 13) * kPrime1;
+            v2 = RotateLeft(v2 + ReadLe32(data + offset + 4) * kPrime2, 13) * kPrime1;
+            v3 = RotateLeft(v3 + ReadLe32(data + offset + 8) * kPrime2, 13) * kPrime1;
+            v4 = RotateLeft(v4 + ReadLe32(data + offset + 12) * kPrime2, 13) * kPrime1;
+            offset += 16;
+        }
+        hash = RotateLeft(v1, 1) + RotateLeft(v2, 7) +
+            RotateLeft(v3, 12) + RotateLeft(v4, 18);
+    }
+    else
+    {
+        hash = kSeed + kPrime5;
+    }
+
+    hash += static_cast<std::uint32_t>(size);
+    while (offset + 4 <= size)
+    {
+        hash = RotateLeft(hash + ReadLe32(data + offset) * kPrime3, 17) * kPrime4;
+        offset += 4;
+    }
+    while (offset < size)
+    {
+        hash = RotateLeft(hash + static_cast<std::uint32_t>(data[offset]) * kPrime5, 11) * kPrime1;
+        ++offset;
+    }
+
+    hash ^= hash >> 15U;
+    hash *= kPrime2;
+    hash ^= hash >> 13U;
+    hash *= kPrime3;
+    hash ^= hash >> 16U;
+    return hash;
+}
+
+bool GetScriptSourceAddress(void* L, std::uintptr_t& outAddress)
+{
+    if (L == nullptr || Client::Runtime::GetTop(L) < 1)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(L);
+    const auto stackBase = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Base);
+    if (!IsUserPointer(stackBase))
+    {
+        return false;
+    }
+
+    const auto slot = stackBase;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Client::Offsets::TValue::Type) !=
+        Client::Offsets::TValue::Userdata)
+    {
+        return false;
+    }
+
+    const auto userdata = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (!IsUserPointer(userdata))
+    {
+        return false;
+    }
+
+    const auto instance = *reinterpret_cast<const std::uintptr_t*>(
+        userdata + Client::Offsets::LuauUserdata::Data);
+    if (!IsUserPointer(instance) ||
+        *reinterpret_cast<const std::uintptr_t*>(instance + Client::Offsets::Instance::This) != instance)
+    {
+        return false;
+    }
+
+    const auto classDescriptor = *reinterpret_cast<const std::uintptr_t*>(
+        instance + Client::Offsets::Instance::ClassDescriptor);
+    if (!IsUserPointer(classDescriptor))
+    {
+        return false;
+    }
+    const auto className = *reinterpret_cast<const std::uintptr_t*>(
+        classDescriptor + Client::Offsets::ClassDescriptor::Name);
+
+    const auto classNameText = Client::Runtime::ReadString(className, 256);
+    if (!classNameText)
+    {
+        return false;
+    }
+
+    if (*classNameText == "Script")
+    {
+        outAddress = instance + Client::Offsets::Script::Source;
+    }
+    else if (*classNameText == "LocalScript")
+    {
+        outAddress = instance + Client::Offsets::LocalScript::Source;
+    }
+    else if (*classNameText == "ModuleScript")
+    {
+        outAddress = instance + Client::Offsets::ModuleScript::Source;
+    }
+    else
+    {
+        return false;
+    }
+    return true;
+}
+
+bool DecodeProtectedBytecode(std::string_view wrapped, std::string& bytecode)
+{
+    if (wrapped.empty() || wrapped.size() > kMaxBytecodeSize)
+    {
+        return false;
+    }
+
+    const auto* const bytes = reinterpret_cast<const std::uint8_t*>(wrapped.data());
+    constexpr std::array<std::uint8_t, 8> kLegacyMagic = {
+        0x52, 0x7A, 0x10, 0x4A, 0x5B, 0x32, 0x09, 0xE0
+    };
+    if (wrapped.size() > kLegacyMagic.size() &&
+        std::memcmp(bytes, kLegacyMagic.data(), kLegacyMagic.size()) == 0)
+    {
+        bytecode.assign(wrapped.data() + kLegacyMagic.size(), wrapped.size() - kLegacyMagic.size());
+        return !bytecode.empty();
+    }
+
+    if (wrapped.size() < 8)
+    {
+        return false;
+    }
+
+    constexpr std::array<std::uint8_t, 4> kXorMask = {'R', 'S', 'B', '1'};
+    constexpr std::array<std::uint8_t, 4> kAddMask = {0x00, 0xD7, 0xAE, 0x85};
+    std::array<std::uint8_t, 4> key{};
+    for (std::size_t i = 0; i < key.size(); ++i)
+    {
+        key[i] = static_cast<std::uint8_t>((bytes[i] ^ kXorMask[i]) + kAddMask[i]);
+    }
+
+    std::vector<std::uint8_t> plain(wrapped.size());
+    for (std::size_t i = 0; i < wrapped.size(); ++i)
+    {
+        const auto pad = static_cast<std::uint8_t>(key[i & 3U] + 41U * i);
+        plain[i] = bytes[i] ^ pad;
+    }
+
+    if (ComputeXxh32(plain.data(), plain.size()) != ReadLe32(key.data()) ||
+        std::memcmp(plain.data(), "RSB1", 4) != 0)
+    {
+        return false;
+    }
+
+    const std::uint32_t decompressedSize = ReadLe32(plain.data() + 4);
+    const std::size_t payloadSize = plain.size() - 8;
+    const auto* const payload = plain.data() + 8;
+    if (decompressedSize == 0)
+    {
+        bytecode.assign(reinterpret_cast<const char*>(payload), payloadSize);
+        return !bytecode.empty();
+    }
+
+    constexpr std::array<std::uint8_t, 4> kZstdMagic = {0x28, 0xB5, 0x2F, 0xFD};
+    if (decompressedSize > kMaxBytecodeSize || payloadSize < kZstdMagic.size() ||
+        std::memcmp(payload, kZstdMagic.data(), kZstdMagic.size()) != 0)
+    {
+        return false;
+    }
+
+    bytecode.resize(decompressedSize);
+    const std::size_t result = ZSTD_decompress(
+        bytecode.data(),
+        bytecode.size(),
+        payload,
+        payloadSize);
+    if (ZSTD_isError(result) || result != decompressedSize)
+    {
+        bytecode.clear();
+        return false;
+    }
+    return !bytecode.empty();
+}
+
+int GetScriptBytecode(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    std::uintptr_t sourceAddress = 0;
+    if (!GetScriptSourceAddress(L, sourceAddress))
+    {
+        Diagnostics::Error("getscriptbytecode: expected a Script, LocalScript, or ModuleScript");
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const auto owner = *reinterpret_cast<const std::uintptr_t*>(
+        sourceAddress + Client::Offsets::ByteCode::Owner);
+    if (!IsUserPointer(owner))
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const auto wrapped = Client::Runtime::ReadString(
+        owner + Client::Offsets::ByteCode::String,
+        kMaxBytecodeSize);
+    if (!wrapped)
+    {
+        Diagnostics::Error("getscriptbytecode: failed to read the script bytecode payload");
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+    if (wrapped->empty())
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    std::string bytecode;
+    if (!DecodeProtectedBytecode(*wrapped, bytecode))
+    {
+        Diagnostics::Error("getscriptbytecode: unsupported or invalid protected bytecode payload");
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    Client::Runtime::PushLString(libBase, L, bytecode.data(), bytecode.size());
+    return 1;
+}
+
+}
+
+void RegisterScripts(Execution::Environment& env)
+{
+    env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
+}
+
+}
