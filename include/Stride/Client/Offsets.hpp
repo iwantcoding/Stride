@@ -16,6 +16,12 @@ namespace ClassDescriptor {
 inline constexpr std::uintptr_t Name = 0x8;
 }
 
+namespace Closure {
+inline constexpr std::uintptr_t Tt = 0x1;
+inline constexpr std::uintptr_t IsC = 0x3;
+inline constexpr std::uint8_t GcType = 7;
+}
+
 namespace DataModel {
 inline constexpr std::uintptr_t Singleton = 0x77698C8;
 inline constexpr std::uintptr_t Instance = 0x1F0;
@@ -32,6 +38,11 @@ namespace LuaState {
 inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Top = 0x38;
 inline constexpr std::uintptr_t Userdata = 0x60;
+}
+
+namespace TValue {
+inline constexpr std::uintptr_t Type = 0xC;
+inline constexpr std::int32_t Function = 7;
 }
 
 namespace LuauClosure {

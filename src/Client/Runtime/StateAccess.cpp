@@ -346,6 +346,43 @@ bool TryGetNumber(void* thread, int idx, double& outValue)
     return true;
 }
 
+bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
+{
+    if (thread == nullptr || idx <= 0 || idx > GetTop(thread))
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    if (base < 0x10000)
+    {
+        return false;
+    }
+
+    const auto slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) != Offsets::TValue::Function)
+    {
+        return false;
+    }
+
+    const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (closure < 0x10000 ||
+        *reinterpret_cast<const std::uint8_t*>(closure + Offsets::Closure::Tt) != Offsets::Closure::GcType)
+    {
+        return false;
+    }
+
+    const auto isCClosure = *reinterpret_cast<const std::uint8_t*>(closure + Offsets::Closure::IsC);
+    if (isCClosure > 1)
+    {
+        return false;
+    }
+
+    outIsCClosure = isCClosure != 0;
+    return true;
+}
+
 std::int32_t GetThreadIdentity(void* thread)
 {
     const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
@@ -392,8 +429,6 @@ bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t ca
 
 bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* capabilities)
 {
-    // GC type tags for this build, verified against the running client.
-    constexpr std::uint8_t kLuaClosureTag = 7;
     constexpr std::uint8_t kLuauProtoTag = 14;
 
     if (thread == nullptr || capabilities == nullptr)
@@ -414,9 +449,8 @@ bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* cap
     const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
     const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
     const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
-    if (closure < 0x10000 ||
-        *reinterpret_cast<const std::uint8_t*>(closure + 1) != kLuaClosureTag ||
-        *reinterpret_cast<const std::uint8_t*>(closure + 3) != 0)
+    bool isCClosure = false;
+    if (!TryGetClosureType(thread, absoluteIndex, isCClosure) || isCClosure)
     {
         Diagnostics::Error("SetTopClosureCapabilities: closure check failed (index=", index,
                            ", closure=", Diagnostics::Hex(closure), ")");

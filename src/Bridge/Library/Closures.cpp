@@ -5,7 +5,6 @@
 #include <Stride/Bridge/LuauExecution.hpp>
 #include <Stride/Client/Runtime/BuildProfile.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
-#include <Stride/Diagnostics/Logger.hpp>
 
 #include <cstdint>
 #include <string>
@@ -18,19 +17,30 @@ constexpr std::uint64_t kFullCapabilities = ~std::uint64_t{0};
 
 int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
 {
-    if (!Client::Runtime::PushNil(libBase, L))
-    {
-        Diagnostics::Error("loadstring: lua_pushnil RVA is not set in Functions::Luau; cannot return nil");
-        return 0;
-    }
+    Client::Runtime::PushNil(libBase, L);
     Client::Runtime::PushLString(libBase, L, message.data(), message.size());
     return 2;
 }
 
-// Lua-style display name for error messages: [string "name"].
 std::string DisplayName(const std::string& chunkName)
 {
     return "[string \"" + chunkName + "\"]";
+}
+
+int IsCClosure(void* L)
+{
+    bool isCClosure = false;
+    const bool isClosure = Client::Runtime::TryGetClosureType(L, 1, isCClosure);
+    Client::Runtime::PushBoolean(L, isClosure && isCClosure);
+    return 1;
+}
+
+int IsLClosure(void* L)
+{
+    bool isCClosure = false;
+    const bool isClosure = Client::Runtime::TryGetClosureType(L, 1, isCClosure);
+    Client::Runtime::PushBoolean(L, isClosure && !isCClosure);
+    return 1;
 }
 
 }
@@ -102,6 +112,8 @@ int LoadString(void* L)
 void RegisterClosures(Execution::Environment& env)
 {
     env.RegisterFunction("loadstring", &LoadString);
+    env.RegisterFunction("iscclosure", &IsCClosure);
+    env.RegisterFunction("islclosure", &IsLClosure);
 }
 
 }

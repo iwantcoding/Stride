@@ -9,6 +9,9 @@
 
 namespace Stride::Bridge::Execution {
 
+inline constexpr char kExecutorEnvironmentRegistryKey[] =
+    "__stride_executor_global_environment";
+
 class Environment
 {
 public:

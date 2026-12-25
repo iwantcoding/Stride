@@ -67,6 +67,7 @@ void Pop(void* thread, int count);
 void PushNumber(void* thread, double value);
 void PushBoolean(void* thread, bool value);
 bool TryGetNumber(void* thread, int idx, double& outValue);
+bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
 bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities);

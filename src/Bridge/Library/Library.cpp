@@ -4,6 +4,7 @@
 
 namespace Stride::Bridge::Library {
 
+void RegisterEnvironment(Execution::Environment& env);
 void RegisterFileSystem(Execution::Environment& env);
 
 namespace {
@@ -16,6 +17,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
 {
     gLibBase.store(libBase, std::memory_order_release);
     RegisterMiscellaneous(env);
+    RegisterEnvironment(env);
     RegisterFileSystem(env);
     RegisterReflection(env);
     RegisterClosures(env);

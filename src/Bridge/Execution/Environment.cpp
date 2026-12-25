@@ -49,12 +49,43 @@ bool Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
         snapshot = entries_;
     }
 
+    const bool executorEnvironmentCreated =
+        Client::Runtime::GetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            kExecutorEnvironmentRegistryKey) == Client::Runtime::kTypeNil;
+    if (executorEnvironmentCreated)
+    {
+        Client::Runtime::Pop(thread, 1);
+        Client::Runtime::CreateTable(libBase, thread, 0, 0);
+        Client::Runtime::PushValue(libBase, thread, -1);
+        Client::Runtime::SetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            kExecutorEnvironmentRegistryKey);
+    }
+
     for (const auto& entry : snapshot)
     {
         Client::Runtime::PushCFunction(libBase, thread, entry.fn, entry.name.c_str());
-        Client::Runtime::SetField(libBase, thread, Client::Runtime::kGlobalsIndex, entry.name.c_str());
+        Client::Runtime::PushValue(libBase, thread, -1);
+        Client::Runtime::SetField(
+            libBase,
+            thread,
+            Client::Runtime::kGlobalsIndex,
+            entry.name.c_str());
+
+        if (executorEnvironmentCreated)
+        {
+            Client::Runtime::PushValue(libBase, thread, -1);
+            Client::Runtime::SetField(libBase, thread, -3, entry.name.c_str());
+        }
+        Client::Runtime::Pop(thread, 1);
     }
 
+    Client::Runtime::Pop(thread, 1);
     return capabilitiesSet;
 }
 
