@@ -11,5 +11,6 @@ std::uintptr_t GetLibBase() noexcept;
 
 void RegisterMiscellaneous(Execution::Environment& env);
 void RegisterReflection(Execution::Environment& env);
+void RegisterClosures(Execution::Environment& env);
 
 }

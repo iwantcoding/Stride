@@ -19,6 +19,7 @@ enum class Level : int
 void SetLevel(Level level);
 Level CurrentLevel();
 bool Enabled(Level level);
+void SetShowTerminal(bool showTerminal);
 void Write(Level level, std::string_view message);
 std::string Hex(std::uintptr_t value);
 

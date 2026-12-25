@@ -15,6 +15,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     gLibBase.store(libBase, std::memory_order_release);
     RegisterMiscellaneous(env);
     RegisterReflection(env);
+    RegisterClosures(env);
 }
 
 std::uintptr_t GetLibBase() noexcept

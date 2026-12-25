@@ -1,0 +1,107 @@
+#include <Stride/Bridge/Library/Library.hpp>
+
+#include <Stride/Bridge/Compilation/Compiler.hpp>
+#include <Stride/Bridge/Compilation/Encoder.hpp>
+#include <Stride/Bridge/LuauExecution.hpp>
+#include <Stride/Client/Runtime/BuildProfile.hpp>
+#include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
+
+#include <cstdint>
+#include <string>
+
+namespace Stride::Bridge::Library {
+
+namespace {
+
+constexpr std::uint64_t kFullCapabilities = ~std::uint64_t{0};
+
+int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
+{
+    if (!Client::Runtime::PushNil(libBase, L))
+    {
+        Diagnostics::Error("loadstring: lua_pushnil RVA is not set in Functions::Luau; cannot return nil");
+        return 0;
+    }
+    Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+    return 2;
+}
+
+// Lua-style display name for error messages: [string "name"].
+std::string DisplayName(const std::string& chunkName)
+{
+    return "[string \"" + chunkName + "\"]";
+}
+
+}
+
+int LoadString(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+
+    std::size_t sourceLength = 0;
+    const char* sourceText = Client::Runtime::ToLString(libBase, L, 1, &sourceLength);
+    if (sourceText == nullptr)
+    {
+        return ReturnFailure(libBase, L, "bad argument #1 to 'loadstring' (string expected)");
+    }
+    const std::string source(sourceText, sourceLength);
+
+    std::string chunkName = source.substr(0, source.find('\n'));
+    std::size_t nameLength = 0;
+    const char* nameText = Client::Runtime::ToLString(libBase, L, 2, &nameLength);
+    if (nameText != nullptr)
+    {
+        chunkName.assign(nameText, nameLength);
+    }
+
+    ExecutionRequest request;
+    request.chunkName = chunkName;
+    request.source = source;
+    request.options.minBytecodeSize = 0;
+    auto compiled = Compilation::CompileSource(request);
+    if (!compiled.success)
+    {
+        return ReturnFailure(libBase, L, DisplayName(chunkName) + ":" + compiled.error);
+    }
+
+    const auto profile = Client::Runtime::CreateBuildProfile(libBase);
+    if (!Compilation::EncodeForClient(compiled.bytecode, profile))
+    {
+        return ReturnFailure(libBase, L, "loadstring: failed to encode bytecode for client VM");
+    }
+
+    const int loadStatus = Client::Runtime::LoadBytecode(
+        libBase,
+        L,
+        chunkName.c_str(),
+        compiled.bytecode.data(),
+        compiled.bytecode.size(),
+        0);
+    if (loadStatus != 0)
+    {
+
+        std::size_t messageLength = 0;
+        const char* messageText = Client::Runtime::ToLString(libBase, L, -1, &messageLength);
+        std::string message = messageText != nullptr
+            ? std::string(messageText, messageLength)
+            : std::string("loadstring: unknown load error");
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, message);
+    }
+
+    if (!Client::Runtime::SetTopClosureCapabilities(L, -1, &kFullCapabilities))
+    {
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, "loadstring: could not grant capabilities to the loaded chunk");
+    }
+
+    return 1;
+}
+
+void RegisterClosures(Execution::Environment& env)
+{
+    env.RegisterFunction("loadstring", &LoadString);
+}
+
+}

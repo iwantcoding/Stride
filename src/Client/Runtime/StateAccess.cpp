@@ -256,6 +256,17 @@ void PushValue(std::uintptr_t libBase, void* thread, int idx)
     pushValue(thread, idx);
 }
 
+bool PushNil(std::uintptr_t libBase, void* thread)
+{
+    if (Functions::Luau::lua_pushnil == 0)
+    {
+        return false;
+    }
+    const auto pushNil = Functions::Resolve<Functions::LuaPushNilFn>(libBase, Functions::Luau::lua_pushnil);
+    pushNil(thread);
+    return true;
+}
+
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec)
 {
     const auto createTable = Functions::Resolve<Functions::LuaCreateTableFn>(libBase, Functions::Luau::lua_createtable);

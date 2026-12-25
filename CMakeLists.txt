@@ -77,6 +77,7 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Library.cpp
   src/Bridge/Library/Miscellaneous.cpp
   src/Bridge/Library/Reflection.cpp
+  src/Bridge/Library/Closures.cpp
   src/Client/Runtime/BuildProfile.cpp
   src/Client/Runtime/StateAccess.cpp
   src/Client/Scheduling/Registration.cpp

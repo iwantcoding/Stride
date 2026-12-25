@@ -56,6 +56,7 @@ int GetField(std::uintptr_t libBase, void* thread, int idx, const char* key);
 void PushLString(std::uintptr_t libBase, void* thread, const char* str, std::size_t len);
 const char* ToLString(std::uintptr_t libBase, void* thread, int idx, std::size_t* len);
 void PushValue(std::uintptr_t libBase, void* thread, int idx);
+bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
 void Replace(std::uintptr_t libBase, void* thread, int idx);
