@@ -13,6 +13,7 @@ FetchContent_Declare(
   URL https://github.com/Past-Horizon/Winux/archive/refs/tags/v1.5.0.zip
 )
 FetchContent_MakeAvailable(winux)
+set_target_properties(Winux minizip-ng Cudev PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(cargoOut "${CMAKE_BINARY_DIR}/cargo")
 
@@ -75,6 +76,7 @@ add_library(StridePreload SHARED
   src/Bridge/Execution/Environment.cpp
   src/Bridge/Execution/Completion.cpp
   src/Bridge/Library/Library.cpp
+  src/Bridge/Library/FileSystem.cpp
   src/Bridge/Library/Miscellaneous.cpp
   src/Bridge/Library/Reflection.cpp
   src/Bridge/Library/Closures.cpp
@@ -89,7 +91,7 @@ target_include_directories(StridePreload PRIVATE
   include
   "${STRIDE_GENERATED_INCLUDE_DIR}"
 )
-target_link_libraries(StridePreload PRIVATE Luau.Compiler)
+target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux)
 set_target_properties(StridePreload PROPERTIES
   OUTPUT_NAME "stride_preload"
 )

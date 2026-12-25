@@ -58,6 +58,7 @@ const char* ToLString(std::uintptr_t libBase, void* thread, int idx, std::size_t
 void PushValue(std::uintptr_t libBase, void* thread, int idx);
 bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
+void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
 void Replace(std::uintptr_t libBase, void* thread, int idx);
 

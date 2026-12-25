@@ -273,6 +273,12 @@ void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec)
     createTable(thread, narr, nrec);
 }
 
+void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n)
+{
+    const auto rawSetI = Functions::Resolve<Functions::LuaRawSetIFn>(libBase, Functions::Luau::lua_rawseti);
+    rawSetI(thread, idx, n);
+}
+
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex)
 {
     const auto setMetaTable = Functions::Resolve<Functions::LuaSetMetaTableFn>(libBase, Functions::Luau::lua_setmetatable);
