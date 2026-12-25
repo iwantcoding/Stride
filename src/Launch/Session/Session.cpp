@@ -1,18 +1,70 @@
 #include <Stride/Launch/Session/Session.hpp>
 
+#include <Stride/Client/Offsets.hpp>
 #include <StrideRuntime.h>
 
 #include <chrono>
+#include <cstddef>
+#include <filesystem>
 #include <iostream>
+#include <span>
 #include <string>
 #include <thread>
 
 namespace Stride::Launch::Session {
+namespace {
+
+bool IsUsableVersion(const std::filesystem::path& libraryPath)
+{
+    const auto contents = Winux::Get<Winux::FileSystem>().ReadFile(libraryPath);
+    if (contents.Failed())
+    {
+        std::cerr << "Could not read Roblox library for version verification: "
+                  << contents.Message() << '\n';
+        return false;
+    }
+
+    const auto bytes = std::as_bytes(
+        std::span<const char>(contents.Value().data(), contents.Value().size()));
+    const auto digest = Winux::Get<Winux::Crypto>().Sha256(bytes);
+    if (digest.Failed())
+    {
+        std::cerr << "Could not calculate Roblox library SHA-256: "
+                  << digest.Message() << '\n';
+        return false;
+    }
+
+    static constexpr char hexDigits[] = "0123456789abcdef";
+    std::string actualHash;
+    actualHash.reserve(digest.Value().size() * 2);
+    for (const std::byte value : digest.Value())
+    {
+        const auto byte = std::to_integer<unsigned char>(value);
+        actualHash.push_back(hexDigits[byte >> 4]);
+        actualHash.push_back(hexDigits[byte & 0x0F]);
+    }
+
+    if (actualHash != Stride::Client::Offsets::BinaryHash)
+    {
+        std::cerr << "Closing due to version mismatch\n"
+                  << "If you think this is an error please report this through the project's repository\n";
+        return false;
+    }
+
+    return true;
+}
+
+}
 
 int RunRoblox(
     const Storage::Paths& paths,
     const Deployment::InstalledVersion& installedVersion)
 {
+    if (!IsUsableVersion(installedVersion.directory / "lib" / "libroblox.so"))
+    {
+        return 1;
+    }
+
     auto& environment = Winux::Get<Winux::Environment>();
     for (const auto* variable : {L"LD_PRELOAD", L"LD_LIBRARY_PATH", L"LD_AUDIT"})
     {
