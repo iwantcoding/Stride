@@ -15,7 +15,8 @@ struct DispatchRequest
     std::string chunkName;
     std::vector<char> payload;
     std::vector<char> taskWrapper;
-    std::function<void(void* thread)> onBeforeLoad;
+    bool internalExecution = false;
+    std::function<bool(void* thread, bool isExecutorState)> onBeforeLoad;
     std::function<void(int loadStatus, int resumeStatus, std::string error)> onComplete;
 };
 

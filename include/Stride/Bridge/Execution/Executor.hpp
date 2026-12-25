@@ -25,10 +25,18 @@ public:
 
     void RegisterFunction(std::string name, Client::Functions::LuaCFunction fn) const;
     bool Execute(const ExecutionRequest& request) const;
-    bool ExecuteBytecode(std::uint64_t requestId, std::string_view chunkName, std::vector<char> bytecode) const;
+    bool ExecuteBytecode(
+        std::uint64_t requestId,
+        std::string_view chunkName,
+        std::vector<char> bytecode,
+        FunctionAccess access = FunctionAccess::Script) const;
 
 private:
-    bool DispatchBytecode(std::uint64_t requestId, std::string chunkName, std::vector<char> bytecode) const;
+    bool DispatchBytecode(
+        std::uint64_t requestId,
+        std::string chunkName,
+        std::vector<char> bytecode,
+        FunctionAccess access = FunctionAccess::Script) const;
 
     std::uintptr_t libBase_ = 0;
     std::uintptr_t scriptContext_ = 0;

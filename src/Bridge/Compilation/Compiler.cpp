@@ -45,7 +45,8 @@ local userChunk = ...
 task.defer(function()
     local ok, err = xpcall(function()
         setthreadidentity(8)
-        setthreadcapabilities()
+        -- let's actually not do this, security nightmares
+        --setthreadcapabilities()
         return userChunk()
     end, function(problem)
         return tostring(problem)

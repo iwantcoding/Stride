@@ -2,6 +2,7 @@
 
 #include <Stride/Diagnostics/Logger.hpp>
 
+#include <Stride/Client/Runtime/Capabilities.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 #include <Stride/Client/Scheduling/Registration.hpp>
 
@@ -16,7 +17,6 @@ namespace {
 constexpr int kLuaOk = 0;
 constexpr int kLuaYield = 1;
 constexpr int kLuaRuntimeError = 2;
-constexpr std::uint64_t kMaxCapabilities = ~std::uint64_t{0};
 
 struct PendingDispatch
 {
@@ -131,6 +131,7 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         gPendingDispatch.executorState = nullptr;
     }
 
+    bool executorStateCreated = false;
     if (gPendingDispatch.executorState == nullptr)
     {
         gPendingDispatch.executorState = Runtime::NewThread(request.libBase, request.rootState);
@@ -140,11 +141,39 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
             FinishActiveRequest(kLuaRuntimeError, "lua_newthread returned null.");
             return;
         }
+        executorStateCreated = true;
 
         if (request.onBeforeLoad)
         {
-            request.onBeforeLoad(gPendingDispatch.executorState);
+            if (!request.onBeforeLoad(gPendingDispatch.executorState, true))
+            {
+                Runtime::PopThread(request.rootState);
+                gPendingDispatch.executorState = nullptr;
+                gPendingDispatch.executorRootState = nullptr;
+                gPendingDispatch.activeLoadStatus = 0;
+                FinishActiveRequest(kLuaRuntimeError, "Failed to initialize executor state.");
+                return;
+            }
         }
+    }
+
+    const std::uint64_t threadCapabilities = request.internalExecution
+        ? Runtime::kInternalInitCapabilities
+        : Runtime::kScriptCapabilities;
+    if (!Runtime::SetThreadCapabilities(
+            gPendingDispatch.executorState,
+            8,
+            threadCapabilities))
+    {
+        if (executorStateCreated)
+        {
+            Runtime::PopThread(request.rootState);
+            gPendingDispatch.executorState = nullptr;
+            gPendingDispatch.executorRootState = nullptr;
+        }
+        gPendingDispatch.activeLoadStatus = 0;
+        FinishActiveRequest(kLuaRuntimeError, "Failed to apply executor state capabilities.");
+        return;
     }
 
     void* const thread = Runtime::NewThread(request.libBase, gPendingDispatch.executorState);
@@ -158,7 +187,19 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
     gPendingDispatch.loaderParentState = gPendingDispatch.executorState;
     if (request.onBeforeLoad)
     {
-        request.onBeforeLoad(thread);
+        if (!request.onBeforeLoad(thread, false))
+        {
+            gPendingDispatch.activeLoadStatus = 0;
+            FinishActiveRequest(kLuaRuntimeError, "Failed to initialize script thread.");
+            return;
+        }
+    }
+
+    if (!Runtime::SetThreadCapabilities(thread, 8, threadCapabilities))
+    {
+        gPendingDispatch.activeLoadStatus = 0;
+        FinishActiveRequest(kLuaRuntimeError, "Failed to apply script thread capabilities.");
+        return;
     }
 
     gPendingDispatch.activeLoadStatus = 0;
@@ -225,8 +266,13 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         return;
     }
 
-    const bool userCapabilitiesSet = Runtime::SetTopClosureCapabilities(thread, -1, &kMaxCapabilities);
-    const bool wrapperCapabilitiesSet = Runtime::SetTopClosureCapabilities(thread, -2, &kMaxCapabilities);
+    const std::uint64_t* const closureCapabilities = request.internalExecution
+        ? &Runtime::kInternalInitCapabilities
+        : &Runtime::kScriptCapabilities;
+    const bool userCapabilitiesSet =
+        Runtime::SetTopClosureCapabilities(thread, -1, closureCapabilities);
+    const bool wrapperCapabilitiesSet =
+        Runtime::SetTopClosureCapabilities(thread, -2, closureCapabilities);
     Diagnostics::Debug("client: closure capability setup user=",
                         userCapabilitiesSet ? "ok" : "failed",
                         " wrapper=", wrapperCapabilitiesSet ? "ok" : "failed");

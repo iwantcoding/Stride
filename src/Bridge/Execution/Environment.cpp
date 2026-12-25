@@ -6,7 +6,10 @@
 
 namespace Stride::Bridge::Execution {
 
-void Environment::RegisterFunction(std::string name, Client::Functions::LuaCFunction fn)
+void Environment::RegisterFunction(
+    std::string name,
+    Client::Functions::LuaCFunction fn,
+    FunctionAccess access)
 {
     if (name.empty() || fn == nullptr)
     {
@@ -19,21 +22,22 @@ void Environment::RegisterFunction(std::string name, Client::Functions::LuaCFunc
         if (entry.name == name)
         {
             entry.fn = fn;
+            entry.access = access;
             return;
         }
     }
-    entries_.push_back(Entry{.name = std::move(name), .fn = fn});
+    entries_.push_back(Entry{.name = std::move(name), .fn = fn, .access = access});
 }
 
-bool Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
+bool Environment::ApplyToThread(
+    std::uintptr_t libBase,
+    void* thread,
+    FunctionAccess access) const
 {
     if (libBase == 0 || thread == nullptr)
     {
         return false;
     }
-
-    const bool capabilitiesSet =
-        Client::Runtime::SetThreadCapabilities(thread, 8, ~std::uint64_t{0});
 
     Client::Runtime::CreateTable(libBase, thread, 0, 0);
     Client::Runtime::CreateTable(libBase, thread, 0, 1);
@@ -69,6 +73,11 @@ bool Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
 
     for (const auto& entry : snapshot)
     {
+        if (entry.access == FunctionAccess::Internal && access != FunctionAccess::Internal)
+        {
+            continue;
+        }
+
         Client::Runtime::PushCFunction(libBase, thread, entry.fn, entry.name.c_str());
         Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
@@ -77,7 +86,7 @@ bool Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
             Client::Runtime::kGlobalsIndex,
             entry.name.c_str());
 
-        if (executorEnvironmentCreated)
+        if (executorEnvironmentCreated && entry.access == FunctionAccess::Script)
         {
             Client::Runtime::PushValue(libBase, thread, -1);
             Client::Runtime::SetField(libBase, thread, -3, entry.name.c_str());
@@ -86,7 +95,7 @@ bool Environment::ApplyToThread(std::uintptr_t libBase, void* thread) const
     }
 
     Client::Runtime::Pop(thread, 1);
-    return capabilitiesSet;
+    return true;
 }
 
 }

@@ -4,6 +4,7 @@
 #include <Stride/Bridge/Compilation/Encoder.hpp>
 #include <Stride/Bridge/LuauExecution.hpp>
 #include <Stride/Client/Runtime/BuildProfile.hpp>
+#include <Stride/Client/Runtime/Capabilities.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 
 #include <cstdint>
@@ -12,8 +13,6 @@
 namespace Stride::Bridge::Library {
 
 namespace {
-
-constexpr std::uint64_t kFullCapabilities = ~std::uint64_t{0};
 
 int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
 {
@@ -100,10 +99,13 @@ int LoadString(void* L)
         return ReturnFailure(libBase, L, message);
     }
 
-    if (!Client::Runtime::SetTopClosureCapabilities(L, -1, &kFullCapabilities))
+    if (!Client::Runtime::SetTopClosureCapabilities(
+            L,
+            -1,
+            &Client::Runtime::kScriptCapabilities))
     {
         Client::Runtime::Pop(L, 1);
-        return ReturnFailure(libBase, L, "loadstring: could not grant capabilities to the loaded chunk");
+        return ReturnFailure(libBase, L, "loadstring: could not restrict capabilities of the loaded chunk");
     }
 
     return 1;

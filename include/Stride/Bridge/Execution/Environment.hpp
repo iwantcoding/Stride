@@ -9,20 +9,33 @@
 
 namespace Stride::Bridge::Execution {
 
+enum class FunctionAccess : std::uint8_t
+{
+    Script,
+    Internal
+};
+
 inline constexpr char kExecutorEnvironmentRegistryKey[] =
     "__stride_executor_global_environment";
 
 class Environment
 {
 public:
-    void RegisterFunction(std::string name, Client::Functions::LuaCFunction fn);
-    bool ApplyToThread(std::uintptr_t libBase, void* thread) const;
+    void RegisterFunction(
+        std::string name,
+        Client::Functions::LuaCFunction fn,
+        FunctionAccess access = FunctionAccess::Script);
+    bool ApplyToThread(
+        std::uintptr_t libBase,
+        void* thread,
+        FunctionAccess access = FunctionAccess::Script) const;
 
 private:
     struct Entry
     {
         std::string name;
         Client::Functions::LuaCFunction fn = nullptr;
+        FunctionAccess access = FunctionAccess::Script;
     };
 
     mutable std::mutex mutex_;

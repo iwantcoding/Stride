@@ -1,6 +1,7 @@
 #include <Stride/Bridge/Library/Library.hpp>
 
 #include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Client/Runtime/Capabilities.hpp>
 
 #include <cstdint>
 
@@ -26,7 +27,10 @@ int SetThreadIdentity(void* L)
 
 int SetThreadCapabilities(void* L)
 {
-    const bool ok = Client::Runtime::SetThreadCapabilities(L, 8, ~std::uint64_t{0});
+    const bool ok = Client::Runtime::SetThreadCapabilities(
+        L,
+        8,
+        Client::Runtime::kInternalInitCapabilities);
     Client::Runtime::PushBoolean(L, ok);
     return 1;
 }
@@ -37,7 +41,10 @@ void RegisterReflection(Execution::Environment& env)
 {
     env.RegisterFunction("getthreadidentity", &GetThreadIdentity);
     env.RegisterFunction("setthreadidentity", &SetThreadIdentity);
-    env.RegisterFunction("setthreadcapabilities", &SetThreadCapabilities);
+    env.RegisterFunction(
+        "setthreadcapabilities",
+        &SetThreadCapabilities,
+        Execution::FunctionAccess::Internal);
 }
 
 }

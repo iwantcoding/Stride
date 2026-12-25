@@ -73,7 +73,8 @@ void RunStartupWorker(StartupData data)
     executor.ExecuteBytecode(
         1,
         "@stride_init",
-        std::vector<char>(Generated::kInitBytecode.begin(), Generated::kInitBytecode.end()));
+        std::vector<char>(Generated::kInitBytecode.begin(), Generated::kInitBytecode.end()),
+        Execution::FunctionAccess::Internal);
 }
 
 }

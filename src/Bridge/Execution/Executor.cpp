@@ -56,13 +56,18 @@ bool Executor::Execute(const ExecutionRequest& request) const
         return false;
     }
 
-    return DispatchBytecode(request.id, request.chunkName, std::move(compiled.bytecode));
+    return DispatchBytecode(
+        request.id,
+        request.chunkName,
+        std::move(compiled.bytecode),
+        FunctionAccess::Script);
 }
 
 bool Executor::ExecuteBytecode(
     std::uint64_t requestId,
     std::string_view chunkName,
-    std::vector<char> bytecode) const
+    std::vector<char> bytecode,
+    FunctionAccess access) const
 {
     if (chunkName.empty() || bytecode.empty())
     {
@@ -74,13 +79,14 @@ bool Executor::ExecuteBytecode(
         return false;
     }
 
-    return DispatchBytecode(requestId, std::string(chunkName), std::move(bytecode));
+    return DispatchBytecode(requestId, std::string(chunkName), std::move(bytecode), access);
 }
 
 bool Executor::DispatchBytecode(
     std::uint64_t requestId,
     std::string chunkName,
-    std::vector<char> bytecode) const
+    std::vector<char> bytecode,
+    FunctionAccess access) const
 {
     if (!Compilation::EncodeForClient(bytecode, profile_))
     {
@@ -115,9 +121,16 @@ bool Executor::DispatchBytecode(
         .chunkName = std::move(chunkName),
         .payload = std::move(bytecode),
         .taskWrapper = std::move(taskWrapper.bytecode),
-        .onBeforeLoad = [libBase, environment](void* thread) {
-            const bool applied = environment && environment->ApplyToThread(libBase, thread);
+        .internalExecution = access == FunctionAccess::Internal,
+        .onBeforeLoad = [libBase, environment, access](void* thread, bool isExecutorState) {
+            const FunctionAccess threadAccess =
+                !isExecutorState && access == FunctionAccess::Internal
+                    ? FunctionAccess::Internal
+                    : FunctionAccess::Script;
+            const bool applied =
+                environment && environment->ApplyToThread(libBase, thread, threadAccess);
             Diagnostics::Debug("client: thread capability setup ", applied ? "ok" : "failed");
+            return applied;
         },
         .onComplete = [requestId](int loadStatus, int resumeStatus, std::string error) {
             const bool ok = (loadStatus == 0 && resumeStatus == 0);

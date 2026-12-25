@@ -1,4 +1,6 @@
 -- Script Runner GUI (Modernized & Overflow-Fixed)
+setthreadcapabilities = nil
+
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
