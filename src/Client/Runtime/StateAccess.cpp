@@ -918,7 +918,11 @@ void SetThreadIdentity(void* thread, std::int32_t identity)
     *reinterpret_cast<std::int32_t*>(extraSpace + Offsets::RobloxExtraSpace::Identity) = identity;
 }
 
-bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities)
+bool SetThreadCapabilities(
+    void* thread,
+    std::int32_t identity,
+    std::uint64_t capabilities,
+    std::uintptr_t libBase)
 {
     if (thread == nullptr)
     {
@@ -932,9 +936,33 @@ bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t ca
         return false;
     }
 
-    *reinterpret_cast<std::uint64_t*>(extraSpace + Offsets::RobloxExtraSpace::Capabilities) = capabilities;
+    std::uint64_t effectiveCapabilities = capabilities;
+    if (libBase != 0)
+    {
+        const auto toBasic =
+            Functions::Resolve<Functions::IdentityToBasicCapabilitiesFn>(
+                libBase,
+                Functions::Luau::IdentityToBasicCapabilities);
+        const auto getTlsContext =
+            Functions::Resolve<Functions::GetThreadIdentityContextFn>(
+                libBase,
+                Functions::Luau::GetThreadIdentityContext);
+        const std::uint64_t basic = toBasic(&identity);
+        effectiveCapabilities = (capabilities & ~std::uint64_t{0xFF}) | (basic & 0xFFULL);
+
+        const auto tls = getTlsContext(
+            reinterpret_cast<void*>(libBase + Functions::Luau::ThreadIdentityContextKey),
+            1);
+        if (tls >= 0x10000)
+        {
+            *reinterpret_cast<std::int32_t*>(tls) = identity;
+            *reinterpret_cast<std::uint64_t*>(tls + 40) = effectiveCapabilities;
+        }
+    }
+
+    *reinterpret_cast<std::uint64_t*>(extraSpace + Offsets::RobloxExtraSpace::Capabilities) = effectiveCapabilities;
     *reinterpret_cast<std::int32_t*>(extraSpace + Offsets::RobloxExtraSpace::Identity) = identity;
-    return *reinterpret_cast<const std::uint64_t*>(extraSpace + Offsets::RobloxExtraSpace::Capabilities) == capabilities &&
+    return *reinterpret_cast<const std::uint64_t*>(extraSpace + Offsets::RobloxExtraSpace::Capabilities) == effectiveCapabilities &&
         *reinterpret_cast<const std::int32_t*>(extraSpace + Offsets::RobloxExtraSpace::Identity) == identity;
 }
 

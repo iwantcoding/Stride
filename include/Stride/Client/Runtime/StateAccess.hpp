@@ -115,7 +115,11 @@ bool TryIsExecutorClosure(
     bool& outIsExecutorClosure);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
-bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities);
+bool SetThreadCapabilities(
+    void* thread,
+    std::int32_t identity,
+    std::uint64_t capabilities,
+    std::uintptr_t libBase = 0);
 bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* capabilities);
 
 }

@@ -24,7 +24,7 @@ int SetThreadIdentity(void* L)
         const std::uint64_t capabilities = id >= 8
             ? Client::Runtime::kInternalInitCapabilities
             : (id >= 3 ? Client::Runtime::kScriptCapabilities : 0ULL);
-        Client::Runtime::SetThreadCapabilities(L, id, capabilities);
+        Client::Runtime::SetThreadCapabilities(L, id, capabilities, GetLibBase());
     }
     return 0;
 }
@@ -34,7 +34,8 @@ int SetThreadCapabilities(void* L)
     const bool ok = Client::Runtime::SetThreadCapabilities(
         L,
         8,
-        Client::Runtime::kInternalInitCapabilities);
+        Client::Runtime::kInternalInitCapabilities,
+        GetLibBase());
     Client::Runtime::PushBoolean(L, ok);
     return 1;
 }

@@ -41,6 +41,8 @@ using LuaSetMetaTableFn = int (*)(void* L, int objindex);
 using LuaSetReadOnlyFn = void (*)(void* L, int objindex, int enabled);
 using LuaReplaceFn = void (*)(void* L, int idx);
 using PushWeakObjectRefFn = void (*)(void* weakRef, void* L);
+using GetThreadIdentityContextFn = std::uintptr_t (*)(void* key, int flag);
+using IdentityToBasicCapabilitiesFn = std::uint64_t (*)(const std::int32_t* identity);
 using GetLockThreadIdFn = std::uintptr_t (*)();
 using JobStepFn = std::uintptr_t (*)(void* job, void* stats);
 
@@ -72,6 +74,9 @@ inline constexpr std::uintptr_t lua_rawseti = 0x24D933A;
 inline constexpr std::uintptr_t lua_replace = 0x2453600;
 inline constexpr std::uintptr_t lua_error = 0x352F119;
 inline constexpr std::uintptr_t PushWeakObjectRef = 0x245821A;
+inline constexpr std::uintptr_t GetThreadIdentityContext = 0x2C88C00;
+inline constexpr std::uintptr_t ThreadIdentityContextKey = 0x74B72A8;
+inline constexpr std::uintptr_t IdentityToBasicCapabilities = 0x219A6EC;
 inline constexpr std::uintptr_t GetLockThreadId = 0x2C88EC0;
 }
 

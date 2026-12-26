@@ -234,9 +234,7 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         return;
     }
 
-    const auto* const capabilities = request.internalExecution
-        ? &Runtime::kInternalInitCapabilities
-        : &Runtime::kScriptCapabilities;
+    const auto* const capabilities = &Runtime::kInternalInitCapabilities;
     const bool userCapabilitiesSet = Runtime::SetTopClosureCapabilities(
         thread,
         -1,
