@@ -19,6 +19,7 @@ using ScriptContextResumeFn = void* (*)(
     std::uint8_t flag,
     void* callback);
 using LuaPushCClosureKFn = void (*)(void* L, LuaCFunction fn, const char* debugname, int nup, LuaContinuation cont);
+using LuaCallYieldableFn = int (*)(void* L, int nargs, int nresults);
 using LuaSetFieldFn = void (*)(void* L, int idx, const char* k);
 using LuaGetFieldFn = int (*)(void* L, int idx, const char* k);
 using LuaRawSetIFn = void (*)(void* L, int idx, int n);
@@ -37,6 +38,7 @@ inline constexpr std::uintptr_t luau_load = 0x245547A;
 inline constexpr std::uintptr_t lua_resume = 0x245B857;
 inline constexpr std::uintptr_t ScriptContextResume = 0x24587A4;
 inline constexpr std::uintptr_t lua_pushcclosurek = 0x236554F;
+inline constexpr std::uintptr_t lua_callyieldable = 0x352F5AF;
 inline constexpr std::uintptr_t lua_setfield = 0x2364694;
 inline constexpr std::uintptr_t lua_getfield = 0x2365239;
 inline constexpr std::uintptr_t lua_pushlstring = 0x2364F3D;

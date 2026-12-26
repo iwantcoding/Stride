@@ -1,4 +1,5 @@
 #include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Client/Runtime/Structs.hpp>
 
 #include <Stride/Diagnostics/Logger.hpp>
 
@@ -243,6 +244,125 @@ void PushCFunction(std::uintptr_t libBase, void* thread, Functions::LuaCFunction
     push(thread, fn, debugName, 0, nullptr);
 }
 
+void PushCClosure(
+    std::uintptr_t libBase,
+    void* thread,
+    Functions::LuaCFunction fn,
+    const char* debugName,
+    Functions::LuaContinuation continuation)
+{
+    const auto push = Functions::Resolve<Functions::LuaPushCClosureKFn>(
+        libBase,
+        Functions::Luau::lua_pushcclosurek);
+    push(thread, fn, debugName, 0, continuation);
+}
+
+void SetClosureEnvironment(void* thread, int closureIndex, int environmentIndex)
+{
+    if (thread == nullptr)
+    {
+        return;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const int topCount = GetTop(thread);
+    const int absoluteClosureIndex =
+        closureIndex > 0 ? closureIndex : topCount + closureIndex + 1;
+    const int absoluteEnvironmentIndex =
+        environmentIndex > 0 ? environmentIndex : topCount + environmentIndex + 1;
+    if (absoluteClosureIndex < 1 || absoluteEnvironmentIndex < 1)
+    {
+        return;
+    }
+
+    const auto closureSlot =
+        base + static_cast<std::uintptr_t>(absoluteClosureIndex - 1) * 16;
+    const auto environmentSlot =
+        base + static_cast<std::uintptr_t>(absoluteEnvironmentIndex - 1) * 16;
+    const auto closure = *reinterpret_cast<const std::uintptr_t*>(closureSlot);
+    const auto environment = *reinterpret_cast<const std::uintptr_t*>(environmentSlot);
+    if (closure >= 0x10000 && environment >= 0x10000)
+    {
+        *reinterpret_cast<std::uintptr_t*>(closure + Offsets::Closure::Env) = environment;
+    }
+}
+
+void Remove(void* thread, int index)
+{
+    if (thread == nullptr)
+    {
+        return;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const auto top = *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top);
+    if (index < 1)
+    {
+        return;
+    }
+
+    const auto slot = base + static_cast<std::uintptr_t>(index - 1) * 16;
+    if (slot >= top)
+    {
+        return;
+    }
+
+    std::memmove(
+        reinterpret_cast<void*>(slot),
+        reinterpret_cast<const void*>(slot + 16),
+        top - (slot + 16));
+    *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) = top - 16;
+}
+
+int CallClosureYieldable(
+    std::uintptr_t libBase,
+    void* thread,
+    int nargs,
+    const char* fieldName)
+{
+    if (!PushCallerEnvironment(thread))
+    {
+        return 0;
+    }
+
+    const int environmentIndex = GetTop(thread);
+    if (GetField(libBase, thread, environmentIndex, fieldName) == 0)
+    {
+        Pop(thread, 1);
+        return 0;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const auto top = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Top);
+    const auto originalSlot = top - 16;
+    if (*reinterpret_cast<const std::int32_t*>(originalSlot + Offsets::TValue::Type) !=
+        Offsets::TValue::Function)
+    {
+        Pop(thread, 2);
+        return 0;
+    }
+
+    std::array<std::uint64_t, 2> original{};
+    std::memcpy(original.data(), reinterpret_cast<const void*>(originalSlot), 16);
+
+    *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) = originalSlot - 16;
+    std::memmove(
+        reinterpret_cast<void*>(base + 16),
+        reinterpret_cast<const void*>(base),
+        static_cast<std::size_t>(nargs) * 16);
+    std::memcpy(reinterpret_cast<void*>(base), original.data(), 16);
+    *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) =
+        base + static_cast<std::uintptr_t>(nargs + 1) * 16;
+
+    const auto call = Functions::Resolve<Functions::LuaCallYieldableFn>(
+        libBase,
+        Functions::Luau::lua_callyieldable);
+    return call(thread, nargs, -1);
+}
+
 void SetField(std::uintptr_t libBase, void* thread, int idx, const char* key)
 {
     const auto setField = Functions::Resolve<Functions::LuaSetFieldFn>(libBase, Functions::Luau::lua_setfield);
@@ -323,6 +443,66 @@ bool PushCallerEnvironment(void* thread)
     return true;
 }
 
+bool TryGetCallerCapabilities(void* thread, const std::uint64_t*& capabilities)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto currentCi =
+        *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Ci);
+    const auto baseCi =
+        *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::BaseCi);
+    if (currentCi <= baseCi + Offsets::CallInfo::Stride)
+    {
+        return false;
+    }
+
+    for (auto ci = currentCi - Offsets::CallInfo::Stride;;)
+    {
+        const auto& callInfo = *reinterpret_cast<const Luau::CallInfo*>(ci);
+        const auto functionSlot = callInfo.func;
+        if (functionSlot >= 0x10000 &&
+            *reinterpret_cast<const std::int32_t*>(
+                functionSlot + Offsets::TValue::Type) == Offsets::TValue::Function)
+        {
+            const auto closureAddress =
+                *reinterpret_cast<const std::uintptr_t*>(functionSlot);
+            if (closureAddress >= 0x10000)
+            {
+                const auto& closure =
+                    *reinterpret_cast<const Luau::Closure*>(closureAddress);
+                if (closure.tt == Offsets::Closure::GcType && closure.isC == 0)
+                {
+                    const auto protoAddress =
+                        *reinterpret_cast<const std::uintptr_t*>(
+                            closureAddress + Offsets::LuauClosure::Prototype);
+                    if (protoAddress >= 0x10000 &&
+                        *reinterpret_cast<const std::uint8_t*>(protoAddress + 1) == 14)
+                    {
+                        capabilities =
+                            reinterpret_cast<const Luau::Proto*>(protoAddress)->userdata;
+                        if (capabilities != nullptr)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (ci == baseCi)
+        {
+            break;
+        }
+        ci -= Offsets::CallInfo::Stride;
+    }
+
+    return false;
+}
+
 bool PushNil(std::uintptr_t libBase, void* thread)
 {
     if (Functions::Luau::lua_pushnil == 0)
@@ -394,6 +574,21 @@ void PushBoolean(void* thread, bool value)
     *topAddr = slot + 16;
 }
 
+void PushTable(void* thread, std::uintptr_t table)
+{
+    if (thread == nullptr || table < 0x10000)
+    {
+        return;
+    }
+
+    auto* const topAddr = reinterpret_cast<std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
+    const std::uintptr_t slot = *topAddr;
+    *reinterpret_cast<std::uint64_t*>(slot) = table;
+    *reinterpret_cast<std::int32_t*>(slot + 12) = 5;
+    *topAddr = slot + 16;
+}
+
 bool TryGetNumber(void* thread, int idx, double& outValue)
 {
     if (idx <= 0 || idx > GetTop(thread))
@@ -433,24 +628,33 @@ bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
         return false;
     }
 
-    const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
-    if (closure < 0x10000 ||
-        *reinterpret_cast<const std::uint8_t*>(closure + Offsets::Closure::Tt) != Offsets::Closure::GcType)
+    const auto closureAddress = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (closureAddress < 0x10000)
     {
         return false;
     }
 
-    const auto isCClosure = *reinterpret_cast<const std::uint8_t*>(closure + Offsets::Closure::IsC);
-    if (isCClosure > 1)
+    const auto& closure =
+        *reinterpret_cast<const Luau::Closure*>(closureAddress);
+    if (closure.tt != Offsets::Closure::GcType)
     {
         return false;
     }
 
-    outIsCClosure = isCClosure != 0;
+    if (closure.isC > 1)
+    {
+        return false;
+    }
+
+    outIsCClosure = closure.isC != 0;
     return true;
 }
 
-bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure)
+bool TryIsExecutorClosure(
+    std::uintptr_t libBase,
+    void* thread,
+    int idx,
+    bool& outIsExecutorClosure)
 {
     bool isCClosure = false;
     if (!TryGetClosureType(thread, idx, isCClosure))
@@ -461,9 +665,10 @@ bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure)
     const auto state = reinterpret_cast<std::uintptr_t>(thread);
     const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
     const auto slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
-    const auto closure = *reinterpret_cast<const std::uintptr_t*>(slot);
-    const auto closureEnvironment = *reinterpret_cast<const std::uintptr_t*>(
-        closure + Offsets::Closure::Env);
+    const auto closureAddress = *reinterpret_cast<const std::uintptr_t*>(slot);
+    const auto& closure =
+        *reinterpret_cast<const Luau::Closure*>(closureAddress);
+    const auto closureEnvironment = closure.env;
     const auto threadGlobalTable = *reinterpret_cast<const std::uintptr_t*>(
         state + Offsets::LuaState::GlobalTable);
     if (closureEnvironment < 0x10000 || threadGlobalTable < 0x10000)
@@ -471,7 +676,32 @@ bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure)
         return false;
     }
 
-    outIsExecutorClosure = closureEnvironment == threadGlobalTable;
+    if (closureEnvironment == threadGlobalTable)
+    {
+        outIsExecutorClosure = true;
+        return true;
+    }
+
+    PushTable(thread, closureEnvironment);
+    const int environmentIndex = GetTop(thread);
+    const int fieldStatus =
+        GetField(libBase, thread, environmentIndex, "__stride_newcclosure");
+    if (fieldStatus == 0)
+    {
+        Pop(thread, 1);
+        outIsExecutorClosure = false;
+        return true;
+    }
+
+    const auto valueSlot = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top) - 16;
+    const auto type =
+        *reinterpret_cast<const std::int32_t*>(valueSlot + 12);
+    const auto value =
+        *reinterpret_cast<const std::uint32_t*>(valueSlot);
+    Pop(thread, 2);
+
+    outIsExecutorClosure = type == 1 && value != 0;
     return true;
 }
 

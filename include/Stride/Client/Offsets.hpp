@@ -28,8 +28,13 @@ inline constexpr std::uintptr_t Env = 0x10;
 inline constexpr std::uint8_t GcType = 7;
 }
 
+namespace CClosure {
+inline constexpr std::uintptr_t F = 0x28;
+}
+
 namespace CallInfo {
 inline constexpr std::uintptr_t Func = 0x10;
+inline constexpr std::uintptr_t Stride = 0x30;
 }
 
 namespace DataModel {
@@ -60,6 +65,7 @@ inline constexpr std::uintptr_t Source = 0x108;
 namespace LuaState {
 inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Ci = 0x30;
+inline constexpr std::uintptr_t BaseCi = 0x50;
 inline constexpr std::uintptr_t Top = 0x38;
 inline constexpr std::uintptr_t Userdata = 0x60;
 inline constexpr std::uintptr_t GlobalTable = 0x68;

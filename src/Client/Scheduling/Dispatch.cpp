@@ -234,30 +234,30 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         return;
     }
 
-    if (request.internalExecution)
+    const auto* const capabilities = request.internalExecution
+        ? &Runtime::kInternalInitCapabilities
+        : &Runtime::kScriptCapabilities;
+    const bool userCapabilitiesSet = Runtime::SetTopClosureCapabilities(
+        thread,
+        -1,
+        capabilities);
+    const bool wrapperCapabilitiesSet = Runtime::SetTopClosureCapabilities(
+        thread,
+        -2,
+        capabilities);
+    Diagnostics::Debug("client: top-level closure capability setup user=",
+                       userCapabilitiesSet ? "ok" : "failed",
+                       " wrapper=", wrapperCapabilitiesSet ? "ok" : "failed");
+    if (!userCapabilitiesSet || !wrapperCapabilitiesSet)
     {
-        const bool userCapabilitiesSet = Runtime::SetTopClosureCapabilities(
-            thread,
-            -1,
-            &Runtime::kInternalInitCapabilities);
-        const bool wrapperCapabilitiesSet = Runtime::SetTopClosureCapabilities(
-            thread,
-            -2,
-            &Runtime::kInternalInitCapabilities);
-        Diagnostics::Debug("client: internal closure capability setup user=",
-                           userCapabilitiesSet ? "ok" : "failed",
-                           " wrapper=", wrapperCapabilitiesSet ? "ok" : "failed");
-        if (!userCapabilitiesSet || !wrapperCapabilitiesSet)
-        {
-            FinishActiveRequest(
-                kLuaRuntimeError,
-                std::string{"Internal closure capability setup failed (user="} +
-                    (userCapabilitiesSet ? "ok" : "failed") +
-                    ", wrapper=" +
-                    (wrapperCapabilitiesSet ? "ok" : "failed") +
-                    ")");
-            return;
-        }
+        FinishActiveRequest(
+            kLuaRuntimeError,
+            std::string{"Top-level closure capability setup failed (user="} +
+                (userCapabilitiesSet ? "ok" : "failed") +
+                ", wrapper=" +
+                (wrapperCapabilitiesSet ? "ok" : "failed") +
+                ")");
+        return;
     }
 
     gPendingDispatch.submissionInProgress = true;

@@ -56,12 +56,26 @@ int ResumeThroughScriptContext(
 void PopThread(void* rootState);
 
 void PushCFunction(std::uintptr_t libBase, void* thread, Functions::LuaCFunction fn, const char* debugName);
+void PushCClosure(
+    std::uintptr_t libBase,
+    void* thread,
+    Functions::LuaCFunction fn,
+    const char* debugName,
+    Functions::LuaContinuation continuation);
+void SetClosureEnvironment(void* thread, int closureIndex, int environmentIndex);
+void Remove(void* thread, int index);
+int CallClosureYieldable(
+    std::uintptr_t libBase,
+    void* thread,
+    int nargs,
+    const char* fieldName);
 void SetField(std::uintptr_t libBase, void* thread, int idx, const char* key);
 int GetField(std::uintptr_t libBase, void* thread, int idx, const char* key);
 void PushLString(std::uintptr_t libBase, void* thread, const char* str, std::size_t len);
 const char* ToLString(std::uintptr_t libBase, void* thread, int idx, std::size_t* len);
 void PushValue(std::uintptr_t libBase, void* thread, int idx);
 bool PushCallerEnvironment(void* thread);
+bool TryGetCallerCapabilities(void* thread, const std::uint64_t*& capabilities);
 bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
@@ -72,9 +86,14 @@ int GetTop(void* thread);
 void Pop(void* thread, int count);
 void PushNumber(void* thread, double value);
 void PushBoolean(void* thread, bool value);
+void PushTable(void* thread, std::uintptr_t table);
 bool TryGetNumber(void* thread, int idx, double& outValue);
 bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure);
-bool TryIsExecutorClosure(void* thread, int idx, bool& outIsExecutorClosure);
+bool TryIsExecutorClosure(
+    std::uintptr_t libBase,
+    void* thread,
+    int idx,
+    bool& outIsExecutorClosure);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
 bool SetThreadCapabilities(void* thread, std::int32_t identity, std::uint64_t capabilities);
