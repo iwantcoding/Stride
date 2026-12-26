@@ -832,6 +832,102 @@ bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
     return true;
 }
 
+bool TryCloneClosure(std::uintptr_t libBase, void* thread, int idx)
+{
+    bool isCClosure = false;
+    if (libBase == 0 || !TryGetClosureType(thread, idx, isCClosure))
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
+    const auto originalClosure = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (originalClosure < 0x10000)
+    {
+        return false;
+    }
+
+    const auto env = *reinterpret_cast<const std::uintptr_t*>(
+        originalClosure + Offsets::Closure::Env);
+    const auto nupvalues = *reinterpret_cast<const std::uint8_t*>(
+        originalClosure + Offsets::Closure::NUpvalues);
+
+    std::uintptr_t clonedClosure = 0;
+    if (isCClosure)
+    {
+        const auto newCClosure = Functions::Resolve<Functions::LuaNewCClosureFn>(
+            libBase,
+            Functions::Luau::luaF_newCclosure);
+        clonedClosure = newCClosure(thread, static_cast<int>(nupvalues), env);
+        if (clonedClosure < 0x10000)
+        {
+            return false;
+        }
+
+        *reinterpret_cast<std::uintptr_t*>(clonedClosure + Offsets::CClosure::DebugName) =
+            *reinterpret_cast<const std::uintptr_t*>(
+                originalClosure + Offsets::CClosure::DebugName);
+        *reinterpret_cast<std::uintptr_t*>(clonedClosure + Offsets::CClosure::Continuation) =
+            *reinterpret_cast<const std::uintptr_t*>(
+                originalClosure + Offsets::CClosure::Continuation);
+        *reinterpret_cast<std::uintptr_t*>(clonedClosure + Offsets::CClosure::F) =
+            *reinterpret_cast<const std::uintptr_t*>(
+                originalClosure + Offsets::CClosure::F);
+
+        if (nupvalues > 0)
+        {
+            std::memcpy(
+                reinterpret_cast<void*>(clonedClosure + Offsets::CClosure::Upvalues),
+                reinterpret_cast<const void*>(originalClosure + Offsets::CClosure::Upvalues),
+                static_cast<std::size_t>(nupvalues) * sizeof(Luau::TValue));
+        }
+    }
+    else
+    {
+        const auto proto = *reinterpret_cast<const std::uintptr_t*>(
+            originalClosure + Offsets::LuauClosure::Prototype);
+        if (proto < 0x10000)
+        {
+            return false;
+        }
+
+        const auto newLClosure = Functions::Resolve<Functions::LuaNewLClosureFn>(
+            libBase,
+            Functions::Luau::luaF_newLclosure);
+        clonedClosure = newLClosure(thread, static_cast<int>(nupvalues), env, proto);
+        if (clonedClosure < 0x10000)
+        {
+            return false;
+        }
+
+        if (nupvalues > 0)
+        {
+            std::memcpy(
+                reinterpret_cast<void*>(clonedClosure + Offsets::LuauClosure::Uprefs),
+                reinterpret_cast<const void*>(originalClosure + Offsets::LuauClosure::Uprefs),
+                static_cast<std::size_t>(nupvalues) * sizeof(Luau::TValue));
+        }
+    }
+
+    auto* const topAddr = reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top);
+    const std::uintptr_t outSlot = *topAddr;
+    *reinterpret_cast<std::uintptr_t*>(outSlot) = clonedClosure;
+    *reinterpret_cast<std::uint32_t*>(outSlot + 8) = 0;
+    *reinterpret_cast<std::int32_t*>(outSlot + Offsets::TValue::Type) =
+        Offsets::TValue::Function;
+    *topAddr = outSlot + sizeof(Luau::TValue);
+    return true;
+}
+
 bool TryIsExecutorClosure(
     std::uintptr_t libBase,
     void* thread,

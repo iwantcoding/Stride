@@ -27,11 +27,13 @@ inline constexpr std::uintptr_t ExternalSize = 0x18;
 namespace Closure {
 inline constexpr std::uintptr_t Tt = 0x1;
 inline constexpr std::uintptr_t IsC = 0x3;
+inline constexpr std::uintptr_t NUpvalues = 0x5;
 inline constexpr std::uintptr_t Env = 0x10;
 inline constexpr std::uint8_t GcType = 7;
 }
 
 namespace CClosure {
+inline constexpr std::uintptr_t DebugName = 0x18;
 inline constexpr std::uintptr_t Continuation = 0x20;
 inline constexpr std::uintptr_t F = 0x28;
 inline constexpr std::uintptr_t Upvalues = 0x30;
@@ -105,6 +107,7 @@ inline constexpr std::uintptr_t Content = 0x18;
 
 namespace LuauClosure {
 inline constexpr std::uintptr_t Prototype = 0x18;
+inline constexpr std::uintptr_t Uprefs = 0x20;
 }
 
 namespace LuauPrototype {

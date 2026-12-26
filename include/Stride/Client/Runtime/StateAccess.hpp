@@ -108,6 +108,7 @@ void PushBoolean(void* thread, bool value);
 void PushTable(void* thread, std::uintptr_t table);
 bool TryGetNumber(void* thread, int idx, double& outValue);
 bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure);
+bool TryCloneClosure(std::uintptr_t libBase, void* thread, int idx);
 bool TryIsExecutorClosure(
     std::uintptr_t libBase,
     void* thread,

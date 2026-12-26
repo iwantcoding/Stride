@@ -98,6 +98,19 @@ int NewCClosure(void* L)
     return 1;
 }
 
+int CloneFunction(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (!Client::Runtime::TryCloneClosure(libBase, L, 1))
+    {
+        constexpr std::string_view message =
+            "bad argument #1 to 'clonefunction' (function expected)";
+        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+        return Client::Runtime::kThrowErrorSentinel;
+    }
+    return 1;
+}
+
 }
 
 int LoadString(void* L)
@@ -174,6 +187,7 @@ int LoadString(void* L)
 void RegisterClosures(Execution::Environment& env)
 {
     env.RegisterFunction("loadstring", &LoadString);
+    env.RegisterFunction("clonefunction", &CloneFunction);
     env.RegisterFunction("newcclosure", &NewCClosure);
     env.RegisterFunction("iscclosure", &IsCClosure);
     env.RegisterFunction("islclosure", &IsLClosure);

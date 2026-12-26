@@ -24,6 +24,8 @@ using ScriptContextResumeFn = void* (*)(
     std::uint32_t nargs,
     std::uint8_t flag);
 using LuaPushCClosureKFn = void (*)(void* L, LuaCFunction fn, const char* debugname, int nup, LuaContinuation cont);
+using LuaNewCClosureFn = std::uintptr_t (*)(void* L, int nelems, std::uintptr_t env);
+using LuaNewLClosureFn = std::uintptr_t (*)(void* L, int nelems, std::uintptr_t env, std::uintptr_t proto);
 using LuaCallYieldableFn = int (*)(void* L, int nargs, int nresults);
 using LuaSetFieldFn = void (*)(void* L, int idx, const char* k);
 using LuaGetFieldFn = int (*)(void* L, int idx, const char* k);
@@ -56,6 +58,8 @@ inline constexpr std::uintptr_t luau_load = 0x245547A;
 inline constexpr std::uintptr_t lua_resume = 0x245B857;
 inline constexpr std::uintptr_t ScriptContextResume = 0x245865C;
 inline constexpr std::uintptr_t lua_pushcclosurek = 0x236554F;
+inline constexpr std::uintptr_t luaF_newCclosure = 0x23656AA;
+inline constexpr std::uintptr_t luaF_newLclosure = 0x2456960;
 inline constexpr std::uintptr_t lua_callyieldable = 0x352F5AF;
 inline constexpr std::uintptr_t lua_setfield = 0x2364694;
 inline constexpr std::uintptr_t lua_getfield = 0x2365239;
