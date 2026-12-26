@@ -27,6 +27,7 @@ inline constexpr std::uintptr_t ExternalSize = 0x18;
 namespace Closure {
 inline constexpr std::uintptr_t Tt = 0x1;
 inline constexpr std::uintptr_t IsC = 0x3;
+inline constexpr std::uintptr_t StackSize = 0x4;
 inline constexpr std::uintptr_t NUpvalues = 0x5;
 inline constexpr std::uintptr_t Env = 0x10;
 inline constexpr std::uint8_t GcType = 7;
@@ -111,9 +112,11 @@ inline constexpr std::uintptr_t Uprefs = 0x20;
 }
 
 namespace LuauPrototype {
+inline constexpr std::uintptr_t MaxStackSize = 0x3;
+inline constexpr std::uintptr_t Userdata = 0x28;
+inline constexpr std::uintptr_t Constants = 0x60;
 inline constexpr std::uintptr_t ChildPrototypes = 0x90;
 inline constexpr std::uintptr_t SizeChildPrototypes = 0x9C;
-inline constexpr std::uintptr_t Userdata = 0x28;
 }
 
 namespace RobloxExtraSpace {
