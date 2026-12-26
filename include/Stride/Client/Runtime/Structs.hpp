@@ -63,10 +63,24 @@ struct LuaState
     std::uintptr_t stack;
 };
 
+struct RobloxExtraSpace
+{
+    std::byte pad0[0x18];
+    std::uintptr_t sharedState;
+};
+
+struct ExtraSpaceSharedState
+{
+    std::byte pad0[0x28];
+    std::uintptr_t scriptContext;
+};
+
 static_assert(offsetof(CallInfo, base) == 0x0);
 static_assert(offsetof(CallInfo, func) == 0x10);
 static_assert(offsetof(CallInfo, top) == 0x18);
 static_assert(sizeof(CallInfo) == 0x30);
 static_assert(offsetof(Proto, userdata) == 0x28);
+static_assert(offsetof(RobloxExtraSpace, sharedState) == 0x18);
+static_assert(offsetof(ExtraSpaceSharedState, scriptContext) == 0x28);
 
 }

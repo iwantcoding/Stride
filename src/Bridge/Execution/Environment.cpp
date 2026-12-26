@@ -1,6 +1,8 @@
 #include <Stride/Bridge/Execution/Environment.hpp>
 
+#include <Stride/Bridge/Hooks/HookManager.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
 
 #include <utility>
 
@@ -9,6 +11,15 @@ namespace Stride::Bridge::Execution {
 void Environment::RegisterFunction(
     std::string name,
     Client::Functions::LuaCFunction fn,
+    FunctionAccess access)
+{
+    RegisterFunction(std::move(name), fn, nullptr, access);
+}
+
+void Environment::RegisterFunction(
+    std::string name,
+    Client::Functions::LuaCFunction fn,
+    Client::Functions::LuaContinuation continuation,
     FunctionAccess access)
 {
     if (name.empty() || fn == nullptr)
@@ -22,11 +33,16 @@ void Environment::RegisterFunction(
         if (entry.name == name)
         {
             entry.fn = fn;
+            entry.continuation = continuation;
             entry.access = access;
             return;
         }
     }
-    entries_.push_back(Entry{.name = std::move(name), .fn = fn, .access = access});
+    entries_.push_back(Entry{
+        .name = std::move(name),
+        .fn = fn,
+        .continuation = continuation,
+        .access = access});
 }
 
 bool Environment::ApplyToThread(
@@ -111,7 +127,19 @@ bool Environment::ApplyToThread(
             continue;
         }
 
-        Client::Runtime::PushCFunction(libBase, thread, entry.fn, entry.name.c_str());
+        if (entry.continuation != nullptr)
+        {
+            Client::Runtime::PushCClosure(
+                libBase,
+                thread,
+                entry.fn,
+                entry.name.c_str(),
+                entry.continuation);
+        }
+        else
+        {
+            Client::Runtime::PushCFunction(libBase, thread, entry.fn, entry.name.c_str());
+        }
         Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
             libBase,
@@ -128,6 +156,12 @@ bool Environment::ApplyToThread(
     }
 
     Client::Runtime::Pop(thread, 1);
+    if (!Hooks::InstallRequestedHooks(libBase, thread))
+    {
+        Diagnostics::Error("bridge: failed to install requested namecall hooks");
+        return false;
+    }
+
     return true;
 }
 

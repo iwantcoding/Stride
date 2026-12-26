@@ -80,10 +80,13 @@ add_library(StridePreload SHARED
   src/Bridge/Execution/Executor.cpp
   src/Bridge/Execution/Environment.cpp
   src/Bridge/Execution/Completion.cpp
+  src/Bridge/Hooks/HookManager.cpp
   src/Bridge/Library/Library.cpp
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
-  src/Bridge/Library/Miscellaneous.cpp
+  src/Bridge/Library/Miscellaneous/Clipboard.cpp
+  src/Bridge/Library/Miscellaneous/Executor.cpp
+  src/Bridge/Library/Miscellaneous/Http.cpp
   src/Bridge/Library/Scripts.cpp
   src/Bridge/Library/Reflection.cpp
   src/Bridge/Library/Closures.cpp

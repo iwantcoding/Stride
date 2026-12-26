@@ -26,7 +26,7 @@ void RunStartupWorker(StartupData data)
     Client::Runtime::RuntimeState runtimeState{};
     bool settled = false;
 
-    for (int attempt = 0; attempt < 240; ++attempt)
+    for (;;)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds{500});
 
@@ -48,12 +48,6 @@ void RunStartupWorker(StartupData data)
         {
             break;
         }
-    }
-
-    if (runtimeState.luaState == nullptr)
-    {
-        Diagnostics::Error("bridge: timed out waiting for ScriptContext/lua_State");
-        return;
     }
 
     // if we execute too early before game fully loads, our script may not run properly

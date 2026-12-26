@@ -174,6 +174,33 @@ bool TryAcquireRuntimeState(std::uintptr_t libBase, RuntimeState& outState)
     return true;
 }
 
+bool TryGetThreadScriptContext(void* thread, std::uintptr_t& outScriptContext)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+        state + Offsets::LuaState::Userdata);
+    if (extraSpace < 0x10000)
+    {
+        return false;
+    }
+
+    const auto sharedState =
+        reinterpret_cast<const Luau::RobloxExtraSpace*>(extraSpace)->sharedState;
+    if (sharedState < 0x10000)
+    {
+        return false;
+    }
+
+    outScriptContext =
+        reinterpret_cast<const Luau::ExtraSpaceSharedState*>(sharedState)->scriptContext;
+    return outScriptContext >= 0x10000;
+}
+
 void* NewThread(std::uintptr_t libBase, void* rootState)
 {
     const auto fn = Functions::Resolve<Functions::LuaNewThreadFn>(libBase, Functions::Luau::lua_newthread);
@@ -202,28 +229,67 @@ int ResumeThroughScriptContext(
     std::uintptr_t libBase,
     std::uintptr_t scriptContext,
     void* thread,
-    std::uint32_t nargs)
+    std::uint32_t nargs,
+    bool forceQueue)
 {
     if (libBase == 0 || scriptContext < 0x10000 || thread == nullptr)
     {
         return -1;
     }
 
-    LiveThreadRef liveThread{};
-    liveThread.thread = thread;
-    LiveThreadRef* liveThreadPointer = &liveThread;
+    const auto initializeAllocator =
+        Functions::Resolve<Functions::LiveThreadRefAllocatorInitFn>(
+            libBase,
+            Functions::Luau::LiveThreadRefAllocatorInit);
+    Diagnostics::Debug("client: initializing live thread reference allocator");
+    if (initializeAllocator() == 0)
+    {
+        Diagnostics::Error("client: failed to initialize live thread reference allocator");
+        return -1;
+    }
+    Diagnostics::Debug("client: live thread reference allocator ready");
+
+    SharedLiveThreadRef liveThreadRef{};
+    void* threadPointer = thread;
+    const auto createLiveThreadRef =
+        Functions::Resolve<Functions::LiveThreadRefCreateFn>(
+            libBase,
+            Functions::Luau::LiveThreadRefCreate);
+    void* allocator = reinterpret_cast<void*>(
+        libBase + Functions::Luau::LiveThreadRefAllocator);
+    createLiveThreadRef(
+        &liveThreadRef,
+        &allocator,
+        &threadPointer);
+    Diagnostics::Debug("client: live thread reference created");
+    const auto moveAssign = Functions::Resolve<Functions::SharedPtrMoveAssignFn>(
+        libBase,
+        Functions::Luau::SharedPtrMoveAssign);
+    if (liveThreadRef.object == nullptr || liveThreadRef.control == nullptr)
+    {
+        SharedLiveThreadRef emptyRef{};
+        moveAssign(&liveThreadRef, &emptyRef);
+        Diagnostics::Error("client: failed to create live thread reference");
+        return -1;
+    }
+
     std::array<std::byte, Offsets::ScriptResumeResult::Size> result{};
 
     const auto resume = Functions::Resolve<Functions::ScriptContextResumeFn>(
         libBase,
         Functions::Luau::ScriptContextResume);
+    Diagnostics::Debug("client: calling ScriptContext resume");
     resume(
         result.data(),
-        reinterpret_cast<void*>(scriptContext + Offsets::ScriptContext::ResumeFacet),
-        reinterpret_cast<void* const*>(&liveThreadPointer),
+        reinterpret_cast<void*>(scriptContext + Offsets::ScriptContext::ResumeContext),
+        reinterpret_cast<void* const*>(&liveThreadRef),
         nargs,
-        0,
-        nullptr);
+        static_cast<std::uint8_t>(forceQueue));
+    Diagnostics::Debug("client: ScriptContext resume returned");
+
+    SharedLiveThreadRef emptyRef{};
+    moveAssign(&liveThreadRef, &emptyRef);
+    Diagnostics::Debug("client: live thread reference released");
 
     std::int32_t status = -1;
     std::memcpy(
@@ -322,45 +388,77 @@ int CallClosureYieldable(
     int nargs,
     const char* fieldName)
 {
+    const int originalTop = GetTop(thread);
+    if (nargs < 0 || nargs > originalTop)
+    {
+        return 0;
+    }
+
     if (!PushCallerEnvironment(thread))
     {
         return 0;
     }
 
     const int environmentIndex = GetTop(thread);
-    if (GetField(libBase, thread, environmentIndex, fieldName) == 0)
-    {
-        Pop(thread, 1);
-        return 0;
-    }
-
-    const auto state = reinterpret_cast<std::uintptr_t>(thread);
-    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
-    const auto top = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Top);
-    const auto originalSlot = top - 16;
-    if (*reinterpret_cast<const std::int32_t*>(originalSlot + Offsets::TValue::Type) !=
+    if (GetField(libBase, thread, environmentIndex, fieldName) !=
         Offsets::TValue::Function)
     {
-        Pop(thread, 2);
+        const int top = GetTop(thread);
+        if (top > originalTop)
+        {
+            Pop(thread, top - originalTop);
+        }
         return 0;
     }
 
-    std::array<std::uint64_t, 2> original{};
-    std::memcpy(original.data(), reinterpret_cast<const void*>(originalSlot), 16);
+    Remove(thread, environmentIndex);
+    for (int index = 1; index <= nargs; ++index)
+    {
+        PushValue(libBase, thread, index);
+    }
 
-    *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) = originalSlot - 16;
-    std::memmove(
-        reinterpret_cast<void*>(base + 16),
-        reinterpret_cast<const void*>(base),
-        static_cast<std::size_t>(nargs) * 16);
-    std::memcpy(reinterpret_cast<void*>(base), original.data(), 16);
-    *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) =
-        base + static_cast<std::uintptr_t>(nargs + 1) * 16;
+    int resultCount = 0;
+    if (!CallStackClosureYieldable(libBase, thread, nargs, resultCount))
+    {
+        const int top = GetTop(thread);
+        if (top > originalTop)
+        {
+            Pop(thread, top - originalTop);
+        }
+        return 0;
+    }
+    return resultCount;
+}
+
+bool CallStackClosureYieldable(
+    std::uintptr_t libBase,
+    void* thread,
+    int nargs,
+    int& resultCount)
+{
+    if (thread == nullptr || nargs < 0)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    if (top < nargs + 1)
+    {
+        return false;
+    }
+
+    std::int32_t functionType = 0;
+    if (!TryGetValueType(thread, top - nargs, functionType) ||
+        functionType != Offsets::TValue::Function)
+    {
+        return false;
+    }
 
     const auto call = Functions::Resolve<Functions::LuaCallYieldableFn>(
         libBase,
         Functions::Luau::lua_callyieldable);
-    return call(thread, nargs, -1);
+    resultCount = call(thread, nargs, -1);
+    return true;
 }
 
 void SetField(std::uintptr_t libBase, void* thread, int idx, const char* key)
@@ -391,6 +489,30 @@ void PushValue(std::uintptr_t libBase, void* thread, int idx)
 {
     const auto pushValue = Functions::Resolve<Functions::LuaPushValueFn>(libBase, Functions::Luau::lua_pushvalue);
     pushValue(thread, idx);
+}
+
+int Next(std::uintptr_t libBase, void* thread, int idx)
+{
+    const auto next = Functions::Resolve<Functions::LuaNextFn>(
+        libBase,
+        Functions::Luau::lua_next);
+    return next(thread, idx);
+}
+
+int PushThread(std::uintptr_t libBase, void* thread)
+{
+    const auto pushThread = Functions::Resolve<Functions::LuaPushThreadFn>(
+        libBase,
+        Functions::Luau::lua_pushthread);
+    return pushThread(thread);
+}
+
+int Yield(std::uintptr_t libBase, void* thread, int nresults)
+{
+    const auto yield = Functions::Resolve<Functions::LuaYieldFn>(
+        libBase,
+        Functions::Luau::lua_yield);
+    return yield(thread, nresults);
 }
 
 bool PushCallerEnvironment(void* thread)
@@ -532,6 +654,22 @@ int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex)
     return setMetaTable(thread, objIndex);
 }
 
+int GetMetaTable(std::uintptr_t libBase, void* thread, int objIndex)
+{
+    const auto getMetaTable = Functions::Resolve<Functions::LuaGetMetaTableFn>(
+        libBase,
+        Functions::Luau::lua_getmetatable);
+    return getMetaTable(thread, objIndex);
+}
+
+void SetReadOnly(std::uintptr_t libBase, void* thread, int objIndex, bool enabled)
+{
+    const auto setReadOnly = Functions::Resolve<Functions::LuaSetReadOnlyFn>(
+        libBase,
+        Functions::Luau::lua_setreadonly);
+    setReadOnly(thread, objIndex, enabled ? 1 : 0);
+}
+
 void Replace(std::uintptr_t libBase, void* thread, int idx)
 {
     const auto replace = Functions::Resolve<Functions::LuaReplaceFn>(libBase, Functions::Luau::lua_replace);
@@ -545,6 +683,27 @@ int GetTop(void* thread)
     const auto top = *reinterpret_cast<const std::uintptr_t*>(
         reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
     return static_cast<int>((top - base) >> 4);
+}
+
+bool TryGetValueType(void* thread, int idx, std::int32_t& type)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Base);
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
+    type = *reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type);
+    return true;
 }
 
 void Pop(void* thread, int count)
@@ -610,7 +769,14 @@ bool TryGetNumber(void* thread, int idx, double& outValue)
 
 bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
 {
-    if (thread == nullptr || idx <= 0 || idx > GetTop(thread))
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
     {
         return false;
     }
@@ -622,7 +788,7 @@ bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure)
         return false;
     }
 
-    const auto slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
     if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) != Offsets::TValue::Function)
     {
         return false;
@@ -662,9 +828,16 @@ bool TryIsExecutorClosure(
         return false;
     }
 
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
     const auto state = reinterpret_cast<std::uintptr_t>(thread);
     const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
-    const auto slot = base + static_cast<std::uintptr_t>(idx - 1) * 16;
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
     const auto closureAddress = *reinterpret_cast<const std::uintptr_t*>(slot);
     const auto& closure =
         *reinterpret_cast<const Luau::Closure*>(closureAddress);

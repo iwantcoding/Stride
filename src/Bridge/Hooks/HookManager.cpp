@@ -1,0 +1,564 @@
+#include <Stride/Bridge/Hooks/HookManager.hpp>
+
+#include <Stride/Bridge/Execution/Environment.hpp>
+#include <Stride/Client/Offsets.hpp>
+#include <Stride/Client/Runtime/StateAccess.hpp>
+#include <Stride/Client/Runtime/Structs.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace Stride::Bridge::Hooks {
+namespace {
+
+constexpr char kOriginalNamecallRegistryKey[] = "__stride_original_namecall";
+constexpr std::uintptr_t kMinUserAddress = 0x10000;
+constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
+
+struct RegisteredNamecallHook
+{
+    std::string method;
+    Client::Functions::LuaCFunction handler = nullptr;
+    Client::Functions::LuaContinuation continuation = nullptr;
+};
+
+struct ContinuationFrame
+{
+    Client::Functions::LuaContinuation continuation = nullptr;
+    int argumentBase = 0;
+};
+
+std::mutex gRequestsMutex;
+std::vector<RegisteredNamecallHook> gRequests;
+std::mutex gContinuationsMutex;
+std::unordered_map<void*, std::vector<ContinuationFrame>> gContinuations;
+std::mutex gInstallMutex;
+std::atomic<std::uintptr_t> gLibBase{0};
+std::atomic<std::uintptr_t> gOriginalNamecallClosure{0};
+std::atomic<std::uintptr_t> gOriginalNamecallFunction{0};
+
+struct PendingHookedCall
+{
+    Client::Functions::LuaCFunction handler = nullptr;
+    ContinuationFrame frame{};
+};
+
+thread_local PendingHookedCall gPendingHookedCall{};
+
+class StackTopRestore
+{
+public:
+    explicit StackTopRestore(void* thread)
+        : thread_(thread)
+        , top_(Client::Runtime::GetTop(thread))
+    {
+    }
+
+    ~StackTopRestore()
+    {
+        const int currentTop = Client::Runtime::GetTop(thread_);
+        if (currentTop > top_)
+        {
+            Client::Runtime::Pop(thread_, currentTop - top_);
+        }
+    }
+
+private:
+    void* thread_;
+    int top_;
+};
+
+bool TryGetStackValuePointer(void* thread, int index, std::uintptr_t& value)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = Client::Runtime::GetTop(thread);
+    const int absoluteIndex = index > 0 ? index : top + index + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Base);
+    const auto slot = base +
+        static_cast<std::uintptr_t>(absoluteIndex - 1) * sizeof(Client::Runtime::Luau::TValue);
+    value = *reinterpret_cast<const std::uintptr_t*>(slot);
+    return true;
+}
+
+bool TryGetCClosure(
+    void* thread,
+    int index,
+    std::uintptr_t& closure,
+    Client::Functions::LuaCFunction& function)
+{
+    std::int32_t type = 0;
+    bool isCClosure = false;
+    if (!Client::Runtime::TryGetValueType(thread, index, type) ||
+        type != Client::Offsets::TValue::Function ||
+        !TryGetStackValuePointer(thread, index, closure) ||
+        closure < kMinUserAddress ||
+        closure > kMaxUserAddress - Client::Offsets::CClosure::F ||
+        !Client::Runtime::TryGetClosureType(thread, index, isCClosure) ||
+        !isCClosure)
+    {
+        return false;
+    }
+
+    const auto address = *reinterpret_cast<const std::uintptr_t*>(
+        closure + Client::Offsets::CClosure::F);
+    if (address < kMinUserAddress)
+    {
+        return false;
+    }
+
+    function = reinterpret_cast<Client::Functions::LuaCFunction>(address);
+    return true;
+}
+
+std::optional<std::string_view> ReadNamecallMethod(void* thread)
+{
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    if (state < kMinUserAddress ||
+        state > kMaxUserAddress - Client::Offsets::LuaState::Namecall)
+    {
+        return std::nullopt;
+    }
+
+    const auto namecall = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Namecall);
+    if (namecall < kMinUserAddress ||
+        namecall > kMaxUserAddress - Client::Offsets::LuauString::Content)
+    {
+        return std::nullopt;
+    }
+
+    const auto length = *reinterpret_cast<const std::uint32_t*>(
+        namecall + Client::Offsets::LuauString::Length);
+    const auto content = namecall + Client::Offsets::LuauString::Content;
+    if (length > 64 ||
+        (length > 0 && length - 1 > kMaxUserAddress - content))
+    {
+        return std::nullopt;
+    }
+
+    return std::string_view(reinterpret_cast<const char*>(content), length);
+}
+
+bool MatchesMethod(std::string_view actual, std::string_view expected)
+{
+    std::size_t expectedIndex = 0;
+    for (const char character : actual)
+    {
+        if (character == '\0' || character == '\1')
+        {
+            continue;
+        }
+        if (expectedIndex >= expected.size() ||
+            character != expected[expectedIndex])
+        {
+            return false;
+        }
+        ++expectedIndex;
+    }
+    return expectedIndex == expected.size();
+}
+
+std::optional<RegisteredNamecallHook> FindRequest(
+    std::optional<std::string_view> method)
+{
+    if (!method.has_value())
+    {
+        return std::nullopt;
+    }
+
+    std::lock_guard lock(gRequestsMutex);
+    for (const auto& request : gRequests)
+    {
+        if (MatchesMethod(*method, request.method))
+        {
+            return request;
+        }
+    }
+    return std::nullopt;
+}
+
+bool IsDataModelSelf(std::uintptr_t libBase, void* thread)
+{
+    StackTopRestore restore(thread);
+
+    if (Client::Runtime::GetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            Execution::kRobloxEnvironmentRegistryKey) != Client::Runtime::kTypeTable)
+    {
+        return false;
+    }
+
+    const int environmentIndex = Client::Runtime::GetTop(thread);
+    const int gameType = Client::Runtime::GetField(
+        libBase,
+        thread,
+        environmentIndex,
+        "game");
+    if (gameType != Client::Runtime::kTypeUserdata &&
+        gameType != Client::Runtime::kTypeObject)
+    {
+        return false;
+    }
+
+    std::int32_t selfType = 0;
+    std::uintptr_t expectedGame = 0;
+    std::uintptr_t actualSelf = 0;
+    return Client::Runtime::TryGetValueType(thread, 1, selfType) &&
+        selfType == gameType &&
+        TryGetStackValuePointer(thread, -1, expectedGame) &&
+        TryGetStackValuePointer(thread, 1, actualSelf) &&
+        expectedGame == actualSelf;
+}
+
+void PushContinuationFrame(void* thread, ContinuationFrame frame)
+{
+    std::lock_guard lock(gContinuationsMutex);
+    gContinuations[thread].push_back(frame);
+}
+
+std::optional<ContinuationFrame> PopContinuationFrame(void* thread)
+{
+    std::lock_guard lock(gContinuationsMutex);
+    const auto found = gContinuations.find(thread);
+    if (found == gContinuations.end() || found->second.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto frame = found->second.back();
+    found->second.pop_back();
+    if (found->second.empty())
+    {
+        gContinuations.erase(found);
+    }
+    return frame;
+}
+
+void DiscardContinuationFrame(void* thread, ContinuationFrame frame)
+{
+    std::lock_guard lock(gContinuationsMutex);
+    const auto found = gContinuations.find(thread);
+    if (found == gContinuations.end() ||
+        found->second.empty() ||
+        found->second.back().continuation != frame.continuation ||
+        found->second.back().argumentBase != frame.argumentBase)
+    {
+        return;
+    }
+
+    found->second.pop_back();
+    if (found->second.empty())
+    {
+        gContinuations.erase(found);
+    }
+}
+
+int NamecallContinuation(void* thread, int status)
+{
+    const auto frame = PopContinuationFrame(thread);
+    if (!frame.has_value())
+    {
+        return Client::Runtime::GetTop(thread);
+    }
+    if (frame->continuation != nullptr)
+    {
+        return frame->continuation(thread, status);
+    }
+
+    const int top = Client::Runtime::GetTop(thread);
+    return std::max(top - frame->argumentBase, 0);
+}
+
+int ReturnFailure(std::uintptr_t libBase, void* thread, std::string_view message)
+{
+    Client::Runtime::PushNil(libBase, thread);
+    Client::Runtime::PushLString(libBase, thread, message.data(), message.size());
+    return 2;
+}
+
+int CallOriginalNamecallError(void* thread)
+{
+    const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
+    if (libBase == 0)
+    {
+        return 0;
+    }
+    return ReturnFailure(libBase, thread, "namecall: saved native __namecall closure is unavailable");
+}
+
+int DispatchHookedNamecall(void* thread)
+{
+    const PendingHookedCall call = gPendingHookedCall;
+    gPendingHookedCall = {};
+    if (call.handler == nullptr)
+    {
+        return 0;
+    }
+
+    const int resultCount = call.handler(thread);
+    if (resultCount >= 0)
+    {
+        DiscardContinuationFrame(thread, call.frame);
+    }
+    return resultCount;
+}
+
+void RestoreOriginalCallInfoClosure(void* thread, std::uintptr_t originalClosure)
+{
+    if (thread == nullptr || originalClosure < kMinUserAddress)
+    {
+        return;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    if (state < kMinUserAddress ||
+        state > kMaxUserAddress - Client::Offsets::LuaState::Ci)
+    {
+        return;
+    }
+
+    const auto callInfo = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Ci);
+    if (callInfo < kMinUserAddress ||
+        callInfo > kMaxUserAddress - Client::Offsets::CallInfo::Func)
+    {
+        return;
+    }
+
+    const auto functionSlot = *reinterpret_cast<const std::uintptr_t*>(
+        callInfo + Client::Offsets::CallInfo::Func);
+    if (functionSlot < kMinUserAddress ||
+        functionSlot > kMaxUserAddress - sizeof(std::uintptr_t))
+    {
+        return;
+    }
+
+    *reinterpret_cast<std::uintptr_t*>(functionSlot) = originalClosure;
+}
+
+}
+
+extern "C" std::uintptr_t StrideResolveNamecallTarget(void* thread)
+{
+    const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
+    if (libBase != 0)
+    {
+        const auto request = FindRequest(ReadNamecallMethod(thread));
+        if (request.has_value() && IsDataModelSelf(libBase, thread))
+        {
+            const ContinuationFrame frame{
+                .continuation = request->continuation,
+                .argumentBase = Client::Runtime::GetTop(thread)};
+            PushContinuationFrame(thread, frame);
+            gPendingHookedCall = PendingHookedCall{
+                .handler = request->handler,
+                .frame = frame};
+            return reinterpret_cast<std::uintptr_t>(&DispatchHookedNamecall);
+        }
+    }
+
+    const auto originalFunction = gOriginalNamecallFunction.load(std::memory_order_acquire);
+    if (originalFunction < kMinUserAddress)
+    {
+        return reinterpret_cast<std::uintptr_t>(&CallOriginalNamecallError);
+    }
+
+    const auto originalClosure = gOriginalNamecallClosure.load(std::memory_order_acquire);
+    RestoreOriginalCallInfoClosure(thread, originalClosure);
+    return originalFunction;
+}
+
+extern "C" int StrideNamecallDispatcherStub(void* thread);
+
+#if defined(__x86_64__)
+asm(
+    ".text\n"
+    ".globl StrideNamecallDispatcherStub\n"
+    ".type StrideNamecallDispatcherStub, @function\n"
+    "StrideNamecallDispatcherStub:\n"
+    "    push %rdi\n"
+    "    call StrideResolveNamecallTarget@PLT\n"
+    "    pop %rdi\n"
+    "    jmp *%rax\n"
+    ".size StrideNamecallDispatcherStub, .-StrideNamecallDispatcherStub\n"
+);
+#else
+#error "StrideNamecallDispatcherStub requires x86_64"
+#endif
+
+namespace {
+
+}
+
+bool RequestNamecallHook(NamecallHookRequest request)
+{
+    if (request.method.empty() || request.handler == nullptr)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(gRequestsMutex);
+    for (const auto& registered : gRequests)
+    {
+        if (registered.method != request.method)
+        {
+            continue;
+        }
+        return registered.handler == request.handler &&
+            registered.continuation == request.continuation;
+    }
+
+    gRequests.push_back({
+        .method = std::string(request.method),
+        .handler = request.handler,
+        .continuation = request.continuation});
+    return true;
+}
+
+bool InstallRequestedHooks(std::uintptr_t libBase, void* thread)
+{
+    if (libBase == 0 || thread == nullptr)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(gInstallMutex);
+    {
+        std::lock_guard requestsLock(gRequestsMutex);
+        if (gRequests.empty())
+        {
+            return true;
+        }
+    }
+
+    gLibBase.store(libBase, std::memory_order_release);
+    StackTopRestore restore(thread);
+
+    if (Client::Runtime::GetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            Execution::kRobloxEnvironmentRegistryKey) != Client::Runtime::kTypeTable)
+    {
+        Diagnostics::Error("bridge: namecall hook install missing roblox environment in registry");
+        return false;
+    }
+
+    const int environmentIndex = Client::Runtime::GetTop(thread);
+    const int gameType = Client::Runtime::GetField(
+        libBase,
+        thread,
+        environmentIndex,
+        "game");
+    if (gameType != Client::Runtime::kTypeUserdata &&
+        gameType != Client::Runtime::kTypeObject)
+    {
+        Diagnostics::Error("bridge: namecall hook install unexpected game type ", gameType);
+        return false;
+    }
+    if (Client::Runtime::GetMetaTable(libBase, thread, -1) == 0)
+    {
+        Diagnostics::Error("bridge: namecall hook install game has no metatable");
+        return false;
+    }
+
+    std::int32_t metatableType = 0;
+    if (!Client::Runtime::TryGetValueType(thread, -1, metatableType) ||
+        metatableType != Client::Runtime::kTypeTable)
+    {
+        Diagnostics::Error("bridge: namecall hook install metatable is not a table (", metatableType, ")");
+        return false;
+    }
+
+    const int metatableIndex = Client::Runtime::GetTop(thread);
+    std::uintptr_t metatable = 0;
+    if (!TryGetStackValuePointer(thread, metatableIndex, metatable) ||
+        metatable < kMinUserAddress ||
+        metatable > kMaxUserAddress - Client::Offsets::LuaTable::ReadonlyFlags)
+    {
+        Diagnostics::Error("bridge: namecall hook install invalid metatable pointer");
+        return false;
+    }
+
+    const int namecallType = Client::Runtime::GetField(libBase, thread, metatableIndex, "__namecall");
+    if (namecallType != Client::Offsets::TValue::Function)
+    {
+        Diagnostics::Error("bridge: namecall hook install __namecall is not a function (", namecallType, ")");
+        return false;
+    }
+
+    std::uintptr_t closure = 0;
+    Client::Functions::LuaCFunction currentNamecall = nullptr;
+    if (!TryGetCClosure(thread, -1, closure, currentNamecall))
+    {
+        Diagnostics::Error("bridge: namecall hook install __namecall is not a valid C closure");
+        return false;
+    }
+    if (currentNamecall == &StrideNamecallDispatcherStub)
+    {
+        return gOriginalNamecallFunction.load(std::memory_order_acquire) != 0 &&
+            Client::Runtime::GetField(
+                   libBase,
+                   thread,
+                   Client::Runtime::kRegistryIndex,
+                   kOriginalNamecallRegistryKey) == Client::Offsets::TValue::Function;
+    }
+
+    gOriginalNamecallClosure.store(closure, std::memory_order_release);
+    gOriginalNamecallFunction.store(
+        reinterpret_cast<std::uintptr_t>(currentNamecall),
+        std::memory_order_release);
+
+    Client::Runtime::PushValue(libBase, thread, -1);
+    Client::Runtime::SetField(
+        libBase,
+        thread,
+        Client::Runtime::kRegistryIndex,
+        kOriginalNamecallRegistryKey);
+
+    const auto readOnlyFlags = *reinterpret_cast<const std::uint8_t*>(
+        metatable + Client::Offsets::LuaTable::ReadonlyFlags);
+    const bool wasReadOnly = (readOnlyFlags & 1U) != 0;
+    if (wasReadOnly)
+    {
+        Client::Runtime::SetReadOnly(libBase, thread, metatableIndex, false);
+    }
+
+    Client::Runtime::PushCClosure(
+        libBase,
+        thread,
+        &StrideNamecallDispatcherStub,
+        "__namecall",
+        &NamecallContinuation);
+    Client::Runtime::SetField(libBase, thread, metatableIndex, "__namecall");
+
+    if (wasReadOnly)
+    {
+        Client::Runtime::SetReadOnly(libBase, thread, metatableIndex, true);
+    }
+    return true;
+}
+
+}

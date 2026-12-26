@@ -1,7 +1,6 @@
 #include <Stride/Bridge/Library/Library.hpp>
 
 #include <Stride/Client/Runtime/StateAccess.hpp>
-#include <Stride/Diagnostics/Logger.hpp>
 
 #include <Winux/Winux.h>
 
@@ -11,25 +10,14 @@
 #include <string_view>
 
 namespace Stride::Bridge::Library {
-
 namespace {
 
-constexpr std::string_view kExecutorName = "Stride";
-constexpr std::string_view kExecutorVersion = "0.1.0";
 constexpr std::string_view kClipboardMimeType = "text/plain;charset=utf-8";
 
 int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
 {
     Client::Runtime::PushNil(libBase, L);
     Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-    return 2;
-}
-
-int IdentifyExecutor(void* L)
-{
-    const std::uintptr_t libBase = GetLibBase();
-    Client::Runtime::PushLString(libBase, L, kExecutorName.data(), kExecutorName.size());
-    Client::Runtime::PushLString(libBase, L, kExecutorVersion.data(), kExecutorVersion.size());
     return 2;
 }
 
@@ -56,10 +44,8 @@ int SetClipboard(void* L)
 
 }
 
-void RegisterMiscellaneous(Execution::Environment& env)
+void RegisterClipboard(Execution::Environment& env)
 {
-    env.RegisterFunction("identifyexecutor", &IdentifyExecutor);
-
     env.RegisterFunction("setclipboard", &SetClipboard);
     env.RegisterFunction("toclipboard", &SetClipboard);
 }

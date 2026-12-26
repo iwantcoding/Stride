@@ -29,6 +29,7 @@ inline constexpr std::uint8_t GcType = 7;
 }
 
 namespace CClosure {
+inline constexpr std::uintptr_t Continuation = 0x20;
 inline constexpr std::uintptr_t F = 0x28;
 }
 
@@ -42,12 +43,20 @@ inline constexpr std::uintptr_t Singleton = 0x77698C8;
 inline constexpr std::uintptr_t Instance = 0x1F0;
 inline constexpr std::uintptr_t PlaceId = 0x380;
 inline constexpr std::uintptr_t GameLoaded = 0x618;
+inline constexpr std::uintptr_t WriteLockOwner = 0x6D8;
+inline constexpr std::uintptr_t ParallelStepFlag = 0x740;
 }
 
 namespace Instance {
 inline constexpr std::uintptr_t This = 0x8;
 inline constexpr std::uintptr_t ClassDescriptor = 0x18;
+inline constexpr std::uintptr_t Parent = 0x60;
+inline constexpr std::uintptr_t Name = 0x68;
 inline constexpr std::uintptr_t Children = 0x70;
+}
+
+namespace LuaTable {
+inline constexpr std::uintptr_t ReadonlyFlags = 0x6;
 }
 
 namespace Script {
@@ -63,6 +72,7 @@ inline constexpr std::uintptr_t Source = 0x108;
 }
 
 namespace LuaState {
+inline constexpr std::uintptr_t Namecall = 0x8;
 inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Ci = 0x30;
 inline constexpr std::uintptr_t BaseCi = 0x50;
@@ -74,12 +84,19 @@ inline constexpr std::uintptr_t GlobalTable = 0x68;
 namespace TValue {
 inline constexpr std::uintptr_t Type = 0xC;
 inline constexpr std::int32_t Table = 6;
+inline constexpr std::int32_t String = Table - 1;
 inline constexpr std::int32_t Function = 7;
 inline constexpr std::int32_t Userdata = 8;
+inline constexpr std::int32_t Object = 12;
 }
 
 namespace LuauUserdata {
 inline constexpr std::uintptr_t Data = 0x10;
+}
+
+namespace LuauString {
+inline constexpr std::uintptr_t Length = 0x14;
+inline constexpr std::uintptr_t Content = 0x18;
 }
 
 namespace LuauClosure {
@@ -93,15 +110,21 @@ inline constexpr std::uintptr_t Userdata = 0x28;
 }
 
 namespace RobloxExtraSpace {
+inline constexpr std::uintptr_t SharedState = 0x18;
 inline constexpr std::uintptr_t Capabilities = 0x40;
+inline constexpr std::uintptr_t Script = 0x68;
 inline constexpr std::uintptr_t Identity = 0x78;
+}
+
+namespace ExtraSpaceSharedState {
+inline constexpr std::uintptr_t ScriptContext = 0x28;
 }
 
 namespace ScriptContext {
 inline constexpr std::uintptr_t GlobalState = 0x470;
 inline constexpr std::uintptr_t VmStride = 0x320;
 inline constexpr std::uintptr_t RequireBypass = 0xB60;
-inline constexpr std::uintptr_t ResumeFacet = 0xA08;
+inline constexpr std::uintptr_t ResumeContext = 0xC38;
 }
 
 namespace LiveThreadRef {

@@ -9,6 +9,12 @@ using LuaCFunction = int (*)(void* L);
 using LuaContinuation = int (*)(void* L, int status);
 
 using LuaNewThreadFn = void* (*)(void* L);
+using LiveThreadRefAllocatorInitFn = std::uint8_t (*)();
+using LiveThreadRefCreateFn = void* (*)(
+    void* output,
+    void* const* allocator,
+    void* const* thread);
+using SharedPtrMoveAssignFn = void* (*)(void* destination, void* source);
 using LuauLoadFn = int (*)(void* L, const char* chunkname, const char* data, std::size_t size, int env);
 using LuaResumeFn = int (*)(void* L, void* from, int nargs);
 using ScriptContextResumeFn = void* (*)(
@@ -16,8 +22,7 @@ using ScriptContextResumeFn = void* (*)(
     void* contextFace,
     void* const* liveThreadRef,
     std::uint32_t nargs,
-    std::uint8_t flag,
-    void* callback);
+    std::uint8_t flag);
 using LuaPushCClosureKFn = void (*)(void* L, LuaCFunction fn, const char* debugname, int nup, LuaContinuation cont);
 using LuaCallYieldableFn = int (*)(void* L, int nargs, int nresults);
 using LuaSetFieldFn = void (*)(void* L, int idx, const char* k);
@@ -27,16 +32,26 @@ using LuaPushLStringFn = void (*)(void* L, const char* s, std::size_t len);
 using LuaPushNilFn = void (*)(void* L);
 using LuaToLStringFn = const char* (*)(void* L, int idx, std::size_t* len);
 using LuaPushValueFn = void (*)(void* L, int idx);
+using LuaNextFn = int (*)(void* L, int idx);
+using LuaPushThreadFn = int (*)(void* L);
+using LuaYieldFn = int (*)(void* L, int nresults);
 using LuaCreateTableFn = void (*)(void* L, int narr, int nrec);
+using LuaGetMetaTableFn = int (*)(void* L, int objindex);
 using LuaSetMetaTableFn = int (*)(void* L, int objindex);
+using LuaSetReadOnlyFn = void (*)(void* L, int objindex, int enabled);
 using LuaReplaceFn = void (*)(void* L, int idx);
+using GetLockThreadIdFn = std::uintptr_t (*)();
 using JobStepFn = std::uintptr_t (*)(void* job, void* stats);
 
 namespace Luau {
 inline constexpr std::uintptr_t lua_newthread = 0x2452F1C;
+inline constexpr std::uintptr_t LiveThreadRefAllocatorInit = 0x47121F4;
+inline constexpr std::uintptr_t LiveThreadRefCreate = 0x245429F;
+inline constexpr std::uintptr_t LiveThreadRefAllocator = 0x758DC20;
+inline constexpr std::uintptr_t SharedPtrMoveAssign = 0x1BB08BC;
 inline constexpr std::uintptr_t luau_load = 0x245547A;
 inline constexpr std::uintptr_t lua_resume = 0x245B857;
-inline constexpr std::uintptr_t ScriptContextResume = 0x24587A4;
+inline constexpr std::uintptr_t ScriptContextResume = 0x245865C;
 inline constexpr std::uintptr_t lua_pushcclosurek = 0x236554F;
 inline constexpr std::uintptr_t lua_callyieldable = 0x352F5AF;
 inline constexpr std::uintptr_t lua_setfield = 0x2364694;
@@ -45,10 +60,16 @@ inline constexpr std::uintptr_t lua_pushlstring = 0x2364F3D;
 inline constexpr std::uintptr_t lua_pushnil = 0x23666D2;
 inline constexpr std::uintptr_t lua_tolstring = 0x245BC50;
 inline constexpr std::uintptr_t lua_pushvalue = 0x23645CC;
+inline constexpr std::uintptr_t lua_next = 0x24CA28D;
+inline constexpr std::uintptr_t lua_pushthread = 0x236CDF2;
+inline constexpr std::uintptr_t lua_yield = 0x250825D;
 inline constexpr std::uintptr_t lua_createtable = 0x2365184;
+inline constexpr std::uintptr_t lua_getmetatable = 0x2365EF0;
 inline constexpr std::uintptr_t lua_setmetatable = 0x2365E24;
+inline constexpr std::uintptr_t lua_setreadonly = 0x2365B25;
 inline constexpr std::uintptr_t lua_rawseti = 0x24D933A;
 inline constexpr std::uintptr_t lua_replace = 0x2453600;
+inline constexpr std::uintptr_t GetLockThreadId = 0x2C88EC0;
 }
 
 template <typename Fn>

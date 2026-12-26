@@ -16,7 +16,9 @@ std::atomic<std::uintptr_t> gLibBase{0};
 void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
 {
     gLibBase.store(libBase, std::memory_order_release);
-    RegisterMiscellaneous(env);
+    RegisterExecutor(env);
+    RegisterClipboard(env);
+    RegisterHttp(env);
     RegisterEnvironment(env);
     RegisterFileSystem(env);
     RegisterScripts(env);
