@@ -1,12 +1,160 @@
 #include <Stride/Bridge/Execution/Environment.hpp>
 
 #include <Stride/Bridge/Hooks/HookManager.hpp>
+#include <Stride/Client/Offsets.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 #include <Stride/Diagnostics/Logger.hpp>
 
+#include <atomic>
+#include <cstdint>
 #include <utility>
 
 namespace Stride::Bridge::Execution {
+
+namespace {
+
+constexpr std::uintptr_t kMinUserAddress = 0x10000;
+constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
+
+std::atomic<std::uintptr_t> gLuaErrorAddress{0};
+
+Client::Functions::LuaCFunction GetTrampolineTarget(void* thread)
+{
+    if (thread == nullptr)
+    {
+        return nullptr;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    if (state < kMinUserAddress ||
+        state > kMaxUserAddress - Client::Offsets::LuaState::Ci)
+    {
+        return nullptr;
+    }
+
+    const auto callInfo = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Ci);
+    if (callInfo < kMinUserAddress ||
+        callInfo > kMaxUserAddress - Client::Offsets::CallInfo::Func)
+    {
+        return nullptr;
+    }
+
+    const auto functionSlot = *reinterpret_cast<const std::uintptr_t*>(
+        callInfo + Client::Offsets::CallInfo::Func);
+    if (functionSlot < kMinUserAddress ||
+        functionSlot > kMaxUserAddress - sizeof(std::uintptr_t))
+    {
+        return nullptr;
+    }
+
+    const auto closure = *reinterpret_cast<const std::uintptr_t*>(functionSlot);
+    if (closure < kMinUserAddress ||
+        closure > kMaxUserAddress - Client::Offsets::CClosure::Upvalues - sizeof(std::uintptr_t))
+    {
+        return nullptr;
+    }
+
+    const auto target = *reinterpret_cast<const std::uintptr_t*>(
+        closure + Client::Offsets::CClosure::Upvalues);
+    if (target < kMinUserAddress)
+    {
+        return nullptr;
+    }
+
+    return reinterpret_cast<Client::Functions::LuaCFunction>(target);
+}
+
+void EnsureEnvironmentGlobal(
+    std::uintptr_t libBase,
+    void* thread,
+    const char* key,
+    std::uintptr_t globalStateOffset)
+{
+    if (Client::Runtime::GetField(libBase, thread, -1, key) != Client::Runtime::kTypeNil)
+    {
+        Client::Runtime::Pop(thread, 1);
+        return;
+    }
+    Client::Runtime::Pop(thread, 1);
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Userdata);
+    if (extraSpace >= kMinUserAddress)
+    {
+        const auto sharedState = *reinterpret_cast<const std::uintptr_t*>(
+            extraSpace + Client::Offsets::RobloxExtraSpace::SharedState);
+        if (sharedState >= kMinUserAddress)
+        {
+            const auto scriptGlobalState = *reinterpret_cast<const std::uintptr_t*>(
+                sharedState + Client::Offsets::ExtraSpaceSharedState::GlobalScriptState);
+            if (scriptGlobalState >= kMinUserAddress)
+            {
+                const auto pushWeakRef =
+                    Client::Functions::Resolve<Client::Functions::PushWeakObjectRefFn>(
+                        libBase,
+                        Client::Functions::Luau::PushWeakObjectRef);
+                pushWeakRef(
+                    reinterpret_cast<void*>(scriptGlobalState + globalStateOffset),
+                    thread);
+                std::int32_t pushedType = 0;
+                if (Client::Runtime::TryGetValueType(thread, -1, pushedType) &&
+                    pushedType != Client::Runtime::kTypeNil)
+                {
+                    Client::Runtime::SetField(libBase, thread, -2, key);
+                    return;
+                }
+                Client::Runtime::Pop(thread, 1);
+            }
+        }
+    }
+
+    Client::Runtime::CreateTable(libBase, thread, 0, 0);
+    Client::Runtime::SetField(libBase, thread, -2, key);
+}
+
+}
+
+extern "C" int StrideInvokeRegisteredCFunction(void* thread)
+{
+    const auto target = GetTrampolineTarget(thread);
+    if (target == nullptr)
+    {
+        return 0;
+    }
+    return target(thread);
+}
+
+extern "C" std::uintptr_t StrideGetLuaErrorAddress()
+{
+    return gLuaErrorAddress.load(std::memory_order_acquire);
+}
+
+extern "C" int StrideRegisteredCFunctionStub(void* thread);
+
+// luau is a dummy, lua_error throws a C++ exception so we need to this 
+#if defined(__x86_64__)
+asm(
+    ".text\n"
+    ".globl StrideRegisteredCFunctionStub\n"
+    ".type StrideRegisteredCFunctionStub, @function\n"
+    "StrideRegisteredCFunctionStub:\n"
+    "    push %rdi\n"
+    "    call StrideInvokeRegisteredCFunction@PLT\n"
+    "    cmp $-2, %eax\n"
+    "    je .L_stride_throw_lua_error\n"
+    "    pop %rdi\n"
+    "    ret\n"
+    ".L_stride_throw_lua_error:\n"
+    "    call StrideGetLuaErrorAddress@PLT\n"
+    "    pop %rdi\n"
+    "    jmp *%rax\n"
+    ".size StrideRegisteredCFunctionStub, .-StrideRegisteredCFunctionStub\n"
+);
+#else
+#error "StrideRegisteredCFunctionStub requires x86_64"
+#endif
 
 void Environment::RegisterFunction(
     std::string name,
@@ -55,6 +203,8 @@ bool Environment::ApplyToThread(
         return false;
     }
 
+    gLuaErrorAddress.store(libBase + Client::Functions::Luau::lua_error, std::memory_order_release);
+
     const int robloxEnvironmentType = Client::Runtime::GetField(
         libBase,
         thread,
@@ -64,6 +214,8 @@ bool Environment::ApplyToThread(
     {
         Client::Runtime::Pop(thread, 1);
         Client::Runtime::PushValue(libBase, thread, Client::Runtime::kGlobalsIndex);
+        EnsureEnvironmentGlobal(libBase, thread, "_G", Client::Offsets::GlobalScriptState::GlobalTable);
+        EnsureEnvironmentGlobal(libBase, thread, "shared", Client::Offsets::GlobalScriptState::SharedTable);
         Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
             libBase,
@@ -74,6 +226,8 @@ bool Environment::ApplyToThread(
     }
     else
     {
+        EnsureEnvironmentGlobal(libBase, thread, "_G", Client::Offsets::GlobalScriptState::GlobalTable);
+        EnsureEnvironmentGlobal(libBase, thread, "shared", Client::Offsets::GlobalScriptState::SharedTable);
         Client::Runtime::Pop(thread, 1);
     }
 
@@ -127,19 +281,14 @@ bool Environment::ApplyToThread(
             continue;
         }
 
-        if (entry.continuation != nullptr)
-        {
-            Client::Runtime::PushCClosure(
-                libBase,
-                thread,
-                entry.fn,
-                entry.name.c_str(),
-                entry.continuation);
-        }
-        else
-        {
-            Client::Runtime::PushCFunction(libBase, thread, entry.fn, entry.name.c_str());
-        }
+        Client::Runtime::PushLightUserdata(thread, reinterpret_cast<void*>(entry.fn));
+        Client::Runtime::PushCClosure(
+            libBase,
+            thread,
+            &StrideRegisteredCFunctionStub,
+            entry.name.c_str(),
+            entry.continuation,
+            1);
         Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
             libBase,

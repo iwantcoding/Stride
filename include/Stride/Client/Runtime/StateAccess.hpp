@@ -12,6 +12,7 @@ namespace Stride::Client::Runtime {
 
 inline constexpr int kRegistryIndex = -10000;
 inline constexpr int kGlobalsIndex = -10002;
+inline constexpr int kThrowErrorSentinel = -2;
 inline constexpr int kTypeNil = 0;
 inline constexpr int kTypeString = Offsets::TValue::String;
 inline constexpr int kTypeTable = Offsets::TValue::Table;
@@ -66,7 +67,9 @@ void PushCClosure(
     void* thread,
     Functions::LuaCFunction fn,
     const char* debugName,
-    Functions::LuaContinuation continuation);
+    Functions::LuaContinuation continuation,
+    int nupvalues = 0);
+void PushLightUserdata(void* thread, void* pointer);
 void SetClosureEnvironment(void* thread, int closureIndex, int environmentIndex);
 void Remove(void* thread, int index);
 int CallClosureYieldable(

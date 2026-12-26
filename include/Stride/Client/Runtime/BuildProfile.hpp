@@ -9,6 +9,7 @@ struct BuildProfile
 {
     std::uintptr_t libBase = 0;
     std::array<std::uint8_t, 256> stdToRawOpcodes{};
+    std::array<std::uint8_t, 256> rawToStdOpcodes{};
     std::array<std::uint8_t, 24> class1Footer{};
 };
 

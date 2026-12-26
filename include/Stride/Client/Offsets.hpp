@@ -18,7 +18,10 @@ inline constexpr std::uintptr_t Name = 0x8;
 
 namespace ByteCode {
 inline constexpr std::uintptr_t Owner = 0x8;
+inline constexpr std::uintptr_t IsExternal = 0x10;
 inline constexpr std::uintptr_t String = 0x18;
+inline constexpr std::uintptr_t ExternalData = 0x10;
+inline constexpr std::uintptr_t ExternalSize = 0x18;
 }
 
 namespace Closure {
@@ -31,6 +34,7 @@ inline constexpr std::uint8_t GcType = 7;
 namespace CClosure {
 inline constexpr std::uintptr_t Continuation = 0x20;
 inline constexpr std::uintptr_t F = 0x28;
+inline constexpr std::uintptr_t Upvalues = 0x30;
 }
 
 namespace CallInfo {
@@ -118,6 +122,12 @@ inline constexpr std::uintptr_t Identity = 0x78;
 
 namespace ExtraSpaceSharedState {
 inline constexpr std::uintptr_t ScriptContext = 0x28;
+inline constexpr std::uintptr_t GlobalScriptState = 0x30;
+}
+
+namespace GlobalScriptState {
+inline constexpr std::uintptr_t GlobalTable = 0x238;
+inline constexpr std::uintptr_t SharedTable = 0x2A8;
 }
 
 namespace ScriptContext {

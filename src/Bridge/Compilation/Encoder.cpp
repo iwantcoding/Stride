@@ -7,7 +7,8 @@ namespace Stride::Bridge::Compilation {
 
 namespace {
 
-bool ReadVarInt(const std::vector<char>& buf, std::size_t& offset, std::uint32_t& out)
+template <typename Buffer>
+bool ReadVarInt(const Buffer& buf, std::size_t& offset, std::uint32_t& out)
 {
     std::uint32_t result = 0;
     std::uint32_t shift = 0;
@@ -25,9 +26,11 @@ bool ReadVarInt(const std::vector<char>& buf, std::size_t& offset, std::uint32_t
     return false;
 }
 
-}
-
-bool EncodeForClient(std::vector<char>& bytecode, const Client::Runtime::BuildProfile& profile)
+template <typename Buffer>
+bool TransformOpcodes(
+    Buffer& bytecode,
+    const std::array<std::uint8_t, 256>& opcodeMap,
+    bool mapBeforeLength)
 {
     if (bytecode.size() < 2)
     {
@@ -109,17 +112,35 @@ bool EncodeForClient(std::vector<char>& bytecode, const Client::Runtime::BuildPr
         for (std::uint32_t pc = 0; pc < insnCount;)
         {
             const std::size_t insnOff = off + static_cast<std::size_t>(pc) * 4;
-            const auto stdOp = static_cast<std::uint8_t>(bytecode[insnOff]);
-            const int opLen = Client::Runtime::GetLuauOpLength(stdOp);
-            bytecode[insnOff] = static_cast<char>(profile.stdToRawOpcodes[stdOp]);
+            const auto currentOp = static_cast<std::uint8_t>(bytecode[insnOff]);
+            const auto mappedOp = opcodeMap[currentOp];
+            const int opLen = Client::Runtime::GetLuauOpLength(mapBeforeLength ? mappedOp : currentOp);
+            bytecode[insnOff] = static_cast<char>(mappedOp);
             pc += static_cast<std::uint32_t>(opLen);
         }
 
         off = protoStart + protoSize;
     }
 
+    return true;
+}
+
+}
+
+bool EncodeForClient(std::vector<char>& bytecode, const Client::Runtime::BuildProfile& profile)
+{
+    if (!TransformOpcodes(bytecode, profile.stdToRawOpcodes, false))
+    {
+        return false;
+    }
+
     bytecode.insert(bytecode.end(), profile.class1Footer.begin(), profile.class1Footer.end());
     return true;
+}
+
+bool DecodeForClient(std::string& bytecode, const Client::Runtime::BuildProfile& profile)
+{
+    return TransformOpcodes(bytecode, profile.rawToStdOpcodes, true);
 }
 
 }

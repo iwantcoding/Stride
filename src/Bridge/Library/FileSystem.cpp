@@ -1,5 +1,9 @@
 #include <Stride/Bridge/Library/Library.hpp>
 
+#include <Stride/Bridge/Compilation/Compiler.hpp>
+#include <Stride/Bridge/Compilation/Encoder.hpp>
+#include <Stride/Bridge/LuauExecution.hpp>
+#include <Stride/Client/Runtime/BuildProfile.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 #include <Stride/Diagnostics/Logger.hpp>
 
@@ -157,8 +161,13 @@ bool ResolveWorkspacePath(
     {
         if (component == "..")
         {
-            error = "filesystem: paths cannot escape the workspace";
-            return false;
+            if (relative.empty())
+            {
+                error = "filesystem: paths cannot escape the workspace";
+                return false;
+            }
+            relative = relative.parent_path();
+            continue;
         }
         if (component != "." && !component.empty())
         {
@@ -252,13 +261,14 @@ bool HasBlockedExtension(const fs::path& path)
 
 int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
 {
-    if (libBase == 0 || !Client::Runtime::PushNil(libBase, L))
+    Diagnostics::Debug("filesystem: throwing error: ", message);
+    if (libBase == 0)
     {
-        Diagnostics::Error(message, "; cannot push nil into Luau state");
+        Diagnostics::Error(message, "; cannot push error into Luau state");
         return 0;
     }
     Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-    return 2;
+    return Client::Runtime::kThrowErrorSentinel;
 }
 
 int ReturnBoolean(void* L, bool value)
@@ -287,14 +297,29 @@ bool ReadStringArgument(
     return true;
 }
 
-bool CheckParentDirectory(const fs::path& path, std::string& error)
+bool EnsureParentDirectory(const fs::path& path, std::string& error)
 {
-    std::error_code statusError;
-    if (!fs::is_directory(path.parent_path(), statusError))
+    const fs::path parent = path.parent_path();
+    fs::file_status status;
+    bool exists = false;
+    if (!InspectPath(parent, status, exists, error))
     {
-        error = statusError
-            ? "filesystem: parent directory is unavailable: " + statusError.message()
-            : "filesystem: parent directory does not exist";
+        return false;
+    }
+    if (exists)
+    {
+        if (!fs::is_directory(status))
+        {
+            error = "filesystem: parent path is not a directory";
+            return false;
+        }
+        return true;
+    }
+
+    const auto created = Winux::Get<Winux::FileSystem>().CreateDirectories(parent);
+    if (created.Failed())
+    {
+        error = "filesystem: could not create parent directory: " + created.Message();
         return false;
     }
     return true;
@@ -381,7 +406,7 @@ int WriteFile(void* L)
     {
         return ReturnFailure(libBase, L, error);
     }
-    if (!CheckParentDirectory(path.path, error))
+    if (!EnsureParentDirectory(path.path, error))
     {
         return ReturnFailure(libBase, L, error);
     }
@@ -420,7 +445,7 @@ int AppendFile(void* L)
     {
         return ReturnFailure(libBase, L, error);
     }
-    if (!CheckParentDirectory(path.path, error))
+    if (!EnsureParentDirectory(path.path, error))
     {
         return ReturnFailure(libBase, L, error);
     }
@@ -446,7 +471,8 @@ int ListFiles(void* L)
     const std::uintptr_t libBase = GetLibBase();
     std::string requested;
     std::string error;
-    if (!ReadStringArgument(libBase, L, 1, "listfiles", requested, error))
+    if (Client::Runtime::GetTop(L) >= 1 &&
+        !ReadStringArgument(libBase, L, 1, "listfiles", requested, error))
     {
         return ReturnFailure(libBase, L, error);
     }
@@ -589,13 +615,13 @@ int IsFile(void* L)
     WorkspacePath path;
     if (!ResolveWorkspacePath(requested, true, path, error))
     {
-        return ReturnFailure(libBase, L, error);
+        return ReturnBoolean(L, false);
     }
     fs::file_status status;
     bool exists = false;
     if (!InspectPath(path.path, status, exists, error))
     {
-        return ReturnFailure(libBase, L, error);
+        return ReturnBoolean(L, false);
     }
     return ReturnBoolean(L, exists && fs::is_regular_file(status));
 }
@@ -613,13 +639,13 @@ int IsFolder(void* L)
     WorkspacePath path;
     if (!ResolveWorkspacePath(requested, true, path, error))
     {
-        return ReturnFailure(libBase, L, error);
+        return ReturnBoolean(L, false);
     }
     fs::file_status status;
     bool exists = false;
     if (!InspectPath(path.path, status, exists, error))
     {
-        return ReturnFailure(libBase, L, error);
+        return ReturnBoolean(L, false);
     }
     return ReturnBoolean(L, exists && fs::is_directory(status));
 }
@@ -663,6 +689,89 @@ int MakeFolder(void* L)
     return ReturnBoolean(L, true);
 }
 
+int LoadFile(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    std::string requested;
+    std::string error;
+    if (!ReadStringArgument(libBase, L, 1, "loadfile", requested, error))
+    {
+        return ReturnFailure(libBase, L, error);
+    }
+
+    WorkspacePath path;
+    if (!ResolveWorkspacePath(requested, false, path, error))
+    {
+        return ReturnFailure(libBase, L, error);
+    }
+
+    bool exists = false;
+    if (!CheckRegularFile(path.path, exists, error))
+    {
+        return ReturnFailure(libBase, L, error);
+    }
+    if (!exists)
+    {
+        return ReturnFailure(libBase, L, "filesystem: file does not exist");
+    }
+
+    const auto contents = Winux::Get<Winux::FileSystem>().ReadFile(path.path);
+    if (contents.Failed())
+    {
+        return ReturnFailure(libBase, L, "filesystem: could not read file: " + contents.Message());
+    }
+
+    ExecutionRequest request;
+    request.chunkName = requested;
+    request.source = contents.Value();
+    request.options.minBytecodeSize = 0;
+    auto compiled = Compilation::CompileSource(request);
+    if (!compiled.success)
+    {
+        return ReturnFailure(libBase, L, "[string \"" + requested + "\"]:" + compiled.error);
+    }
+
+    const auto profile = Client::Runtime::CreateBuildProfile(libBase);
+    if (!Compilation::EncodeForClient(compiled.bytecode, profile))
+    {
+        return ReturnFailure(libBase, L, "loadfile: failed to encode bytecode for client VM");
+    }
+
+    const int environmentIndex = Client::Runtime::GetTop(L) + 1;
+    if (!Client::Runtime::PushCallerEnvironment(L))
+    {
+        return ReturnFailure(libBase, L, "loadfile: could not read the calling closure environment");
+    }
+
+    const int loadStatus = Client::Runtime::LoadBytecode(
+        libBase,
+        L,
+        requested.c_str(),
+        compiled.bytecode.data(),
+        compiled.bytecode.size(),
+        environmentIndex);
+    if (loadStatus != 0)
+    {
+        std::size_t messageLength = 0;
+        const char* messageText = Client::Runtime::ToLString(libBase, L, -1, &messageLength);
+        std::string message = messageText != nullptr
+            ? std::string(messageText, messageLength)
+            : std::string("loadfile: unknown load error");
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, message);
+    }
+
+    const std::uint64_t* callerCapabilities = nullptr;
+    if (!Client::Runtime::TryGetCallerCapabilities(L, callerCapabilities) ||
+        !Client::Runtime::SetTopClosureCapabilities(L, -1, callerCapabilities))
+    {
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, "loadfile: could not inherit caller capabilities");
+    }
+
+    return 1;
+}
+
 }
 
 void RegisterFileSystem(Execution::Environment& env)
@@ -676,6 +785,7 @@ void RegisterFileSystem(Execution::Environment& env)
     env.RegisterFunction("isfile", &IsFile);
     env.RegisterFunction("isfolder", &IsFolder);
     env.RegisterFunction("makefolder", &MakeFolder);
+    env.RegisterFunction("loadfile", &LoadFile);
 }
 
 }

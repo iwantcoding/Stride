@@ -20,7 +20,11 @@ int SetThreadIdentity(void* L)
     double identity = 0.0;
     if (Client::Runtime::TryGetNumber(L, 1, identity))
     {
-        Client::Runtime::SetThreadIdentity(L, static_cast<std::int32_t>(identity));
+        const auto id = static_cast<std::int32_t>(identity);
+        const std::uint64_t capabilities = id >= 8
+            ? Client::Runtime::kInternalInitCapabilities
+            : (id >= 3 ? Client::Runtime::kScriptCapabilities : 0ULL);
+        Client::Runtime::SetThreadCapabilities(L, id, capabilities);
     }
     return 0;
 }

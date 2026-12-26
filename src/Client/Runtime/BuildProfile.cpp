@@ -22,7 +22,9 @@ BuildProfile CreateBuildProfile(std::uintptr_t libBase)
 
     for (std::size_t i = 0; i < 256; ++i)
     {
-        profile.stdToRawOpcodes[i] = vmToRaw[stdToVm[i]];
+        const auto rawOp = vmToRaw[stdToVm[i]];
+        profile.stdToRawOpcodes[i] = rawOp;
+        profile.rawToStdOpcodes[rawOp] = static_cast<std::uint8_t>(i);
     }
 
     profile.class1Footer = {

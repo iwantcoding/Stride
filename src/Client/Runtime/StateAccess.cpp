@@ -315,12 +315,28 @@ void PushCClosure(
     void* thread,
     Functions::LuaCFunction fn,
     const char* debugName,
-    Functions::LuaContinuation continuation)
+    Functions::LuaContinuation continuation,
+    int nupvalues)
 {
     const auto push = Functions::Resolve<Functions::LuaPushCClosureKFn>(
         libBase,
         Functions::Luau::lua_pushcclosurek);
-    push(thread, fn, debugName, 0, continuation);
+    push(thread, fn, debugName, nupvalues, continuation);
+}
+
+void PushLightUserdata(void* thread, void* pointer)
+{
+    if (thread == nullptr)
+    {
+        return;
+    }
+
+    auto* const topAddr = reinterpret_cast<std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
+    const std::uintptr_t slot = *topAddr;
+    *reinterpret_cast<std::uintptr_t*>(slot) = reinterpret_cast<std::uintptr_t>(pointer);
+    *reinterpret_cast<std::int32_t*>(slot + 12) = 2; // LUA_TLIGHTUSERDATA
+    *topAddr = slot + 16;
 }
 
 void SetClosureEnvironment(void* thread, int closureIndex, int environmentIndex)
@@ -744,7 +760,7 @@ void PushTable(void* thread, std::uintptr_t table)
         reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
     const std::uintptr_t slot = *topAddr;
     *reinterpret_cast<std::uint64_t*>(slot) = table;
-    *reinterpret_cast<std::int32_t*>(slot + 12) = 5;
+    *reinterpret_cast<std::int32_t*>(slot + 12) = Offsets::TValue::Table;
     *topAddr = slot + 16;
 }
 
@@ -861,7 +877,7 @@ bool TryIsExecutorClosure(
         GetField(libBase, thread, environmentIndex, "__stride_newcclosure");
     if (fieldStatus == 0)
     {
-        Pop(thread, 1);
+        Pop(thread, 2);
         outIsExecutorClosure = false;
         return true;
     }
