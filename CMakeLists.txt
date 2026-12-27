@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.14)
 
 project(Stride LANGUAGES CXX)
 
+if(NOT CMAKE_BINARY_DIR STREQUAL "${CMAKE_SOURCE_DIR}/out/build/linux-debug"
+   AND NOT CMAKE_BINARY_DIR STREQUAL "${CMAKE_SOURCE_DIR}/out/build/linux-release")
+  message(FATAL_ERROR "Build Stride in the correct directory via CMakePresets.json")
+endif()
+
 if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
@@ -44,6 +49,7 @@ set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
+add_subdirectory(third_party/ImGui)
 
 add_executable(StrideBytecodeGen
   tools/BytecodeGen/Main.cpp
@@ -104,7 +110,7 @@ target_include_directories(StridePreload PRIVATE
   include
   "${STRIDE_GENERATED_INCLUDE_DIR}"
 )
-target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux "${ZSTD_LIBRARY}")
+target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux "${ZSTD_LIBRARY}" ImGui::ImGui)
 set_target_properties(StridePreload PROPERTIES
   OUTPUT_NAME "stride_preload"
 )
