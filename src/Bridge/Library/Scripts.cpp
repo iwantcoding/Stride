@@ -315,11 +315,13 @@ int GetScriptBytecode(void* L)
         Diagnostics::Debug("getscriptbytecode: opcode decode skipped (size=", bytecode.size(), ")");
     }
 
-    // fuck sunc test, their ass script doesnt pass unless i do this even though it's actually correct
+    // counts as spoofed if we do this
+    /*
     if (static_cast<std::uint8_t>(bytecode[0]) > 6)
     {
         bytecode[0] = 6;
     }
+    */
 
     Diagnostics::Debug(
         "getscriptbytecode: ok external=",

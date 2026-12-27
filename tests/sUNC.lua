@@ -1,6 +1,6 @@
 getgenv().sUNCDebug = {
     ["printcheckpoints"] = true, -- me love checkpoints
-    ["delaybetweentests"] = 0.2,
+    ["delaybetweentests"] = 0,
     ["printtesttimetaken"] = false,
 }
 
