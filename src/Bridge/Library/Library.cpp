@@ -23,6 +23,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     RegisterFileSystem(env);
     RegisterScripts(env);
     RegisterReflection(env);
+    RegisterMetatable(env);
     RegisterClosures(env);
 }
 

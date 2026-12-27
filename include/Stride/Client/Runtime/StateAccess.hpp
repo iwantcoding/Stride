@@ -72,7 +72,7 @@ void PushCClosure(
 void PushLightUserdata(void* thread, void* pointer);
 void SetClosureEnvironment(void* thread, int closureIndex, int environmentIndex);
 void Remove(void* thread, int index);
-int CallClosureYieldable(
+bool PrepareClosureCall(
     std::uintptr_t libBase,
     void* thread,
     int nargs,
@@ -98,6 +98,7 @@ void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
 int GetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
+void DisableUserdataDirectAccessForObject(void* thread, int idx);
 void SetReadOnly(std::uintptr_t libBase, void* thread, int objIndex, bool enabled);
 void Replace(std::uintptr_t libBase, void* thread, int idx);
 
@@ -107,6 +108,8 @@ void PushNumber(void* thread, double value);
 void PushBoolean(void* thread, bool value);
 void PushTable(void* thread, std::uintptr_t table);
 bool TryGetNumber(void* thread, int idx, double& outValue);
+bool TryGetBoolean(void* thread, int idx, bool& outValue);
+bool TryIsTableReadOnly(void* thread, int idx, bool& outReadOnly);
 bool TryGetClosureType(void* thread, int idx, bool& outIsCClosure);
 bool TryCloneClosure(std::uintptr_t libBase, void* thread, int idx);
 bool TryIsExecutorClosure(
@@ -114,6 +117,10 @@ bool TryIsExecutorClosure(
     void* thread,
     int idx,
     bool& outIsExecutorClosure);
+bool IsExecutorThread(
+    std::uintptr_t libBase,
+    void* thread,
+    const char* executorEnvRegistryKey);
 std::int32_t GetThreadIdentity(void* thread);
 void SetThreadIdentity(void* thread, std::int32_t identity);
 bool SetThreadCapabilities(

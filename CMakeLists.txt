@@ -89,7 +89,10 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Miscellaneous/Http.cpp
   src/Bridge/Library/Scripts.cpp
   src/Bridge/Library/Reflection.cpp
-  src/Bridge/Library/Closures.cpp
+  src/Bridge/Library/Metatable.cpp
+  src/Bridge/Library/Closures/Closures.cpp
+  src/Bridge/Library/Closures/HookFunction.cpp
+  src/Bridge/Library/Closures/Loadstring.cpp
   src/Client/Runtime/BuildProfile.cpp
   src/Client/Runtime/StateAccess.cpp
   src/Client/Scheduling/Registration.cpp

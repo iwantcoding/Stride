@@ -79,13 +79,42 @@ inline constexpr std::uintptr_t Source = 0x108;
 }
 
 namespace LuaState {
+inline constexpr std::uintptr_t Tt = 0x1;
+inline constexpr std::uintptr_t Marked = 0x2;
 inline constexpr std::uintptr_t Namecall = 0x8;
+inline constexpr std::uintptr_t GlobalState = 0x18;
 inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Ci = 0x30;
 inline constexpr std::uintptr_t BaseCi = 0x50;
 inline constexpr std::uintptr_t Top = 0x38;
 inline constexpr std::uintptr_t Userdata = 0x60;
 inline constexpr std::uintptr_t GlobalTable = 0x68;
+inline constexpr std::uint8_t ThreadGcType = 9;
+}
+
+namespace GlobalState {
+inline constexpr std::uintptr_t CurrentWhite = 0x2A;
+inline constexpr std::uintptr_t AllGcPages = 0x330;
+inline constexpr std::uintptr_t UdataDirect = 0x930;
+inline constexpr std::uintptr_t UdataDirectStride = 0x48;
+inline constexpr std::uintptr_t UdataDirectFields = 0x5068;
+}
+
+namespace UdataDirect {
+inline constexpr std::uintptr_t IndexTm = 0x00;
+inline constexpr std::uintptr_t NewIndexTm = 0x10;
+inline constexpr std::uintptr_t NamecallTm = 0x20;
+inline constexpr std::uintptr_t IndexCallback = 0x30;
+inline constexpr std::uintptr_t NewIndexCallback = 0x38;
+inline constexpr std::uintptr_t NamecallCallback = 0x40;
+}
+
+namespace LuaPage {
+inline constexpr std::uintptr_t ListNext = 0x8;
+inline constexpr std::uintptr_t PageSize = 0x20;
+inline constexpr std::uintptr_t BlockSize = 0x24;
+inline constexpr std::uintptr_t BusyBlocks = 0x34;
+inline constexpr std::uintptr_t Data = 0x40;
 }
 
 namespace TValue {
@@ -98,6 +127,7 @@ inline constexpr std::int32_t Object = 12;
 }
 
 namespace LuauUserdata {
+inline constexpr std::uintptr_t Tag = 0x3;
 inline constexpr std::uintptr_t Data = 0x10;
 }
 

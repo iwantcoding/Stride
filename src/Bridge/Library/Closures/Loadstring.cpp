@@ -1,0 +1,106 @@
+#include <Stride/Bridge/Library/Library.hpp>
+
+#include <Stride/Bridge/Compilation/Compiler.hpp>
+#include <Stride/Bridge/Compilation/Encoder.hpp>
+#include <Stride/Bridge/LuauExecution.hpp>
+#include <Stride/Client/Runtime/BuildProfile.hpp>
+#include <Stride/Client/Runtime/StateAccess.hpp>
+
+#include <cstdint>
+#include <string>
+
+namespace Stride::Bridge::Library {
+
+namespace {
+
+int ReturnFailure(std::uintptr_t libBase, void* L, const std::string& message)
+{
+    Client::Runtime::PushNil(libBase, L);
+    Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+    return 2;
+}
+
+std::string DisplayName(const std::string& chunkName)
+{
+    return "[string \"" + chunkName + "\"]";
+}
+
+int LoadString(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+
+    std::size_t sourceLength = 0;
+    const char* sourceText = Client::Runtime::ToLString(libBase, L, 1, &sourceLength);
+    if (sourceText == nullptr)
+    {
+        return ReturnFailure(libBase, L, "bad argument #1 to 'loadstring' (string expected)");
+    }
+    const std::string source(sourceText, sourceLength);
+
+    std::string chunkName = source.substr(0, source.find('\n'));
+    std::size_t nameLength = 0;
+    const char* nameText = Client::Runtime::ToLString(libBase, L, 2, &nameLength);
+    if (nameText != nullptr)
+    {
+        chunkName.assign(nameText, nameLength);
+    }
+
+    ExecutionRequest request;
+    request.chunkName = chunkName;
+    request.source = source;
+    request.options.minBytecodeSize = 0;
+    auto compiled = Compilation::CompileSource(request);
+    if (!compiled.success)
+    {
+        return ReturnFailure(libBase, L, DisplayName(chunkName) + ":" + compiled.error);
+    }
+
+    const auto profile = Client::Runtime::CreateBuildProfile(libBase);
+    if (!Compilation::EncodeForClient(compiled.bytecode, profile))
+    {
+        return ReturnFailure(libBase, L, "loadstring: failed to encode bytecode for client VM");
+    }
+
+    const int environmentIndex = Client::Runtime::GetTop(L) + 1;
+    if (!Client::Runtime::PushCallerEnvironment(L))
+    {
+        return ReturnFailure(libBase, L, "loadstring: could not read the calling closure environment");
+    }
+
+    const int loadStatus = Client::Runtime::LoadBytecode(
+        libBase,
+        L,
+        chunkName.c_str(),
+        compiled.bytecode.data(),
+        compiled.bytecode.size(),
+        environmentIndex);
+    if (loadStatus != 0)
+    {
+        std::size_t messageLength = 0;
+        const char* messageText = Client::Runtime::ToLString(libBase, L, -1, &messageLength);
+        std::string message = messageText != nullptr
+            ? std::string(messageText, messageLength)
+            : std::string("loadstring: unknown load error");
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, message);
+    }
+
+    const std::uint64_t* callerCapabilities = nullptr;
+    if (!Client::Runtime::TryGetCallerCapabilities(L, callerCapabilities) ||
+        !Client::Runtime::SetTopClosureCapabilities(L, -1, callerCapabilities))
+    {
+        Client::Runtime::Pop(L, 1);
+        return ReturnFailure(libBase, L, "loadstring: could not inherit caller capabilities");
+    }
+
+    return 1;
+}
+
+}
+
+void RegisterLoadstring(Execution::Environment& env)
+{
+    env.RegisterFunction("loadstring", &LoadString);
+}
+
+}

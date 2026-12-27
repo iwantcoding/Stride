@@ -334,11 +334,185 @@ int GetScriptBytecode(void* L)
     return 1;
 }
 
+bool TryGetRunningScriptInstance(void* L, std::uintptr_t& outScript)
+{
+    if (L == nullptr || Client::Runtime::GetTop(L) < 1)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(L);
+    const auto stackBase = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Base);
+    if (!IsUserPointer(stackBase))
+    {
+        return false;
+    }
+
+    const auto slot = stackBase;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Client::Offsets::TValue::Type) !=
+        Client::Offsets::TValue::Userdata)
+    {
+        return false;
+    }
+
+    const auto userdata = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (!IsUserPointer(userdata))
+    {
+        return false;
+    }
+
+    const auto instance = *reinterpret_cast<const std::uintptr_t*>(
+        userdata + Client::Offsets::LuauUserdata::Data);
+    if (!IsUserPointer(instance) ||
+        *reinterpret_cast<const std::uintptr_t*>(instance + Client::Offsets::Instance::This) != instance)
+    {
+        return false;
+    }
+
+    const auto classDescriptor = *reinterpret_cast<const std::uintptr_t*>(
+        instance + Client::Offsets::Instance::ClassDescriptor);
+    if (!IsUserPointer(classDescriptor))
+    {
+        return false;
+    }
+
+    const auto className = *reinterpret_cast<const std::uintptr_t*>(
+        classDescriptor + Client::Offsets::ClassDescriptor::Name);
+    const auto classNameText = Client::Runtime::ReadString(className, 256);
+    if (!classNameText ||
+        (*classNameText != "Script" && *classNameText != "LocalScript"))
+    {
+        return false;
+    }
+
+    outScript = instance;
+    return true;
+}
+
+int ThrowScriptError(std::uintptr_t libBase, void* L, std::string_view message)
+{
+    Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+    return Client::Runtime::kThrowErrorSentinel;
+}
+
+int GetSenv(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    std::uintptr_t targetScript = 0;
+    if (!TryGetRunningScriptInstance(L, targetScript))
+    {
+        return ThrowScriptError(libBase, L, "bad argument #1 to 'getsenv' (LocalScript or Script expected)");
+    }
+
+    const auto currentState = reinterpret_cast<std::uintptr_t>(L);
+    const auto currentGlobal = *reinterpret_cast<const std::uintptr_t*>(
+        currentState + Client::Offsets::LuaState::GlobalState);
+    if (!IsUserPointer(currentGlobal))
+    {
+        return ThrowScriptError(libBase, L, "getsenv: invalid global state");
+    }
+
+    const auto currentWhite = *reinterpret_cast<const std::uint8_t*>(
+        currentGlobal + Client::Offsets::GlobalState::CurrentWhite);
+    const std::uint8_t otherWhite = static_cast<std::uint8_t>(currentWhite ^ 3U);
+
+    auto page = *reinterpret_cast<const std::uintptr_t*>(
+        currentGlobal + Client::Offsets::GlobalState::AllGcPages);
+    while (IsUserPointer(page))
+    {
+        const auto nextPage = *reinterpret_cast<const std::uintptr_t*>(
+            page + Client::Offsets::LuaPage::ListNext);
+        const auto pageSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::PageSize);
+        const auto blockSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BlockSize);
+        const auto busyBlocks = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BusyBlocks);
+
+        if (busyBlocks > 0 &&
+            blockSize >= 136 &&
+            pageSize > static_cast<std::int32_t>(Client::Offsets::LuaPage::Data))
+        {
+            const std::uintptr_t start = page + Client::Offsets::LuaPage::Data;
+            const std::int32_t usableBytes =
+                pageSize - static_cast<std::int32_t>(Client::Offsets::LuaPage::Data);
+            const std::int32_t blockCount = usableBytes / blockSize;
+            const std::uintptr_t end = start +
+                static_cast<std::uintptr_t>(blockCount) * static_cast<std::uintptr_t>(blockSize);
+
+            for (std::uintptr_t pos = start; pos < end; pos += static_cast<std::uintptr_t>(blockSize))
+            {
+                const auto tt = *reinterpret_cast<const std::uint8_t*>(
+                    pos + Client::Offsets::LuaState::Tt);
+                if (tt != Client::Offsets::LuaState::ThreadGcType)
+                {
+                    continue;
+                }
+
+                const auto marked = *reinterpret_cast<const std::uint8_t*>(
+                    pos + Client::Offsets::LuaState::Marked);
+                if ((marked & 3U) == (otherWhite & 3U))
+                {
+                    continue;
+                }
+
+                const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::Userdata);
+                if (!IsUserPointer(extraSpace))
+                {
+                    continue;
+                }
+
+                const auto scriptPtr = *reinterpret_cast<const std::uintptr_t*>(
+                    extraSpace + Client::Offsets::RobloxExtraSpace::Script);
+                if (scriptPtr != targetScript)
+                {
+                    continue;
+                }
+
+                const auto scriptControl = *reinterpret_cast<const std::uintptr_t*>(
+                    extraSpace + Client::Offsets::RobloxExtraSpace::Script + sizeof(std::uintptr_t));
+                if (IsUserPointer(scriptControl))
+                {
+                    const auto useCount = *reinterpret_cast<const std::int32_t*>(scriptControl + 8);
+                    if (useCount <= 0)
+                    {
+                        continue;
+                    }
+                }
+
+                const auto threadGlobal = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::GlobalState);
+                if (threadGlobal != currentGlobal)
+                {
+                    return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+                }
+
+                const auto globalTable = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::GlobalTable);
+                if (!IsUserPointer(globalTable))
+                {
+                    continue;
+                }
+
+                Client::Runtime::PushTable(L, globalTable);
+                return 1;
+            }
+        }
+
+        page = nextPage;
+    }
+
+    return ThrowScriptError(libBase, L, "getsenv: script is not running");
+}
+
 }
 
 void RegisterScripts(Execution::Environment& env)
 {
     env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
+    env.RegisterFunction("getsenv", &GetSenv);
 }
 
 }

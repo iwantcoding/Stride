@@ -14,6 +14,7 @@ void RegisterClipboard(Execution::Environment& env);
 void RegisterHttp(Execution::Environment& env);
 void RegisterScripts(Execution::Environment& env);
 void RegisterReflection(Execution::Environment& env);
+void RegisterMetatable(Execution::Environment& env);
 void RegisterClosures(Execution::Environment& env);
 
 }

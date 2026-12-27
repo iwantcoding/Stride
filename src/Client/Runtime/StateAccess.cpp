@@ -398,7 +398,7 @@ void Remove(void* thread, int index)
     *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top) = top - 16;
 }
 
-int CallClosureYieldable(
+bool PrepareClosureCall(
     std::uintptr_t libBase,
     void* thread,
     int nargs,
@@ -407,12 +407,12 @@ int CallClosureYieldable(
     const int originalTop = GetTop(thread);
     if (nargs < 0 || nargs > originalTop)
     {
-        return 0;
+        return false;
     }
 
     if (!PushCallerEnvironment(thread))
     {
-        return 0;
+        return false;
     }
 
     const int environmentIndex = GetTop(thread);
@@ -424,26 +424,29 @@ int CallClosureYieldable(
         {
             Pop(thread, top - originalTop);
         }
-        return 0;
+        return false;
     }
 
     Remove(thread, environmentIndex);
-    for (int index = 1; index <= nargs; ++index)
+    if (nargs > 0)
     {
-        PushValue(libBase, thread, index);
+        const auto state = reinterpret_cast<std::uintptr_t>(thread);
+        const auto base = *reinterpret_cast<const std::uintptr_t*>(
+            state + Offsets::LuaState::Base);
+        const auto firstArgSlot =
+            base + static_cast<std::uintptr_t>(originalTop - nargs) * 16;
+        const auto closureSlot =
+            base + static_cast<std::uintptr_t>(originalTop) * 16;
+        const auto targetClosure =
+            *reinterpret_cast<const Luau::TValue*>(closureSlot);
+        std::memmove(
+            reinterpret_cast<void*>(firstArgSlot + 16),
+            reinterpret_cast<const void*>(firstArgSlot),
+            static_cast<std::size_t>(nargs) * 16);
+        *reinterpret_cast<Luau::TValue*>(firstArgSlot) = targetClosure;
     }
 
-    int resultCount = 0;
-    if (!CallStackClosureYieldable(libBase, thread, nargs, resultCount))
-    {
-        const int top = GetTop(thread);
-        if (top > originalTop)
-        {
-            Pop(thread, top - originalTop);
-        }
-        return 0;
-    }
-    return resultCount;
+    return true;
 }
 
 bool CallStackClosureYieldable(
@@ -678,6 +681,64 @@ int GetMetaTable(std::uintptr_t libBase, void* thread, int objIndex)
     return getMetaTable(thread, objIndex);
 }
 
+void DisableUserdataDirectAccessForObject(void* thread, int idx)
+{
+    if (thread == nullptr)
+    {
+        return;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    const auto globalState = *reinterpret_cast<const std::uintptr_t*>(
+        state + Offsets::LuaState::GlobalState);
+    if (base < 0x10000 || globalState < 0x10000)
+    {
+        return;
+    }
+
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) !=
+        Offsets::TValue::Userdata)
+    {
+        return;
+    }
+
+    const auto udata = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (udata < 0x10000)
+    {
+        return;
+    }
+
+    const auto utag = static_cast<std::uintptr_t>(
+        *reinterpret_cast<const std::uint8_t*>(udata + Offsets::LuauUserdata::Tag));
+
+    // Clear L->global->udatadirect[utag] and udatadirectfields[utag] so
+    // LOP_GETUDATAKS / LOP_SETUDATAKS / LOP_NAMECALLUDATA / LOP_GETTABLEKS
+    // fall back to udata->metatable.
+    const auto directEntry = globalState + Offsets::GlobalState::UdataDirect +
+        utag * Offsets::GlobalState::UdataDirectStride;
+    *reinterpret_cast<std::uintptr_t*>(directEntry + Offsets::UdataDirect::IndexCallback) = 0;
+    *reinterpret_cast<std::uintptr_t*>(directEntry + Offsets::UdataDirect::NewIndexCallback) = 0;
+    *reinterpret_cast<std::uintptr_t*>(directEntry + Offsets::UdataDirect::NamecallCallback) = 0;
+    *reinterpret_cast<std::int32_t*>(
+        directEntry + Offsets::UdataDirect::IndexTm + Offsets::TValue::Type) = 0;
+    *reinterpret_cast<std::int32_t*>(
+        directEntry + Offsets::UdataDirect::NewIndexTm + Offsets::TValue::Type) = 0;
+    *reinterpret_cast<std::int32_t*>(
+        directEntry + Offsets::UdataDirect::NamecallTm + Offsets::TValue::Type) = 0;
+
+    *reinterpret_cast<std::uintptr_t*>(
+        globalState + Offsets::GlobalState::UdataDirectFields + utag * sizeof(std::uintptr_t)) = 0;
+}
+
 void SetReadOnly(std::uintptr_t libBase, void* thread, int objIndex, bool enabled)
 {
     const auto setReadOnly = Functions::Resolve<Functions::LuaSetReadOnlyFn>(
@@ -780,6 +841,71 @@ bool TryGetNumber(void* thread, int idx, double& outValue)
     }
 
     outValue = *reinterpret_cast<const double*>(slot);
+    return true;
+}
+
+bool TryGetBoolean(void* thread, int idx, bool& outValue)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Base);
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) != 1)
+    {
+        return false;
+    }
+
+    outValue = *reinterpret_cast<const std::int32_t*>(slot) != 0;
+    return true;
+}
+
+bool TryIsTableReadOnly(void* thread, int idx, bool& outReadOnly)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absoluteIndex = idx > 0 ? idx : top + idx + 1;
+    if (absoluteIndex <= 0 || absoluteIndex > top)
+    {
+        return false;
+    }
+
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Base);
+    if (base < 0x10000)
+    {
+        return false;
+    }
+
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
+    if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) != Offsets::TValue::Table)
+    {
+        return false;
+    }
+
+    const auto tableAddress = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (tableAddress < 0x10000)
+    {
+        return false;
+    }
+
+    const auto flags = *reinterpret_cast<const std::uint8_t*>(
+        tableAddress + Offsets::LuaTable::ReadonlyFlags);
+    outReadOnly = (flags & 1U) != 0;
     return true;
 }
 
@@ -988,6 +1114,55 @@ bool TryIsExecutorClosure(
 
     outIsExecutorClosure = type == 1 && value != 0;
     return true;
+}
+
+bool IsExecutorThread(
+    std::uintptr_t libBase,
+    void* thread,
+    const char* executorEnvRegistryKey)
+{
+    if (libBase == 0 || thread == nullptr || executorEnvRegistryKey == nullptr)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto threadGlobalTable = *reinterpret_cast<const std::uintptr_t*>(
+        state + Offsets::LuaState::GlobalTable);
+    if (threadGlobalTable < 0x10000)
+    {
+        return false;
+    }
+
+    const int envType = GetField(libBase, thread, kRegistryIndex, executorEnvRegistryKey);
+    const auto envSlot = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Top) -
+        sizeof(Luau::TValue);
+    const auto executorEnv = *reinterpret_cast<const std::uintptr_t*>(envSlot);
+    Pop(thread, 1);
+    if (envType != Offsets::TValue::Table || executorEnv < 0x10000)
+    {
+        return false;
+    }
+
+    if (threadGlobalTable == executorEnv)
+    {
+        return true;
+    }
+
+    PushTable(thread, threadGlobalTable);
+    if (GetMetaTable(libBase, thread, -1) == 0)
+    {
+        Pop(thread, 1);
+        return false;
+    }
+
+    const int indexType = GetField(libBase, thread, -1, "__index");
+    const auto indexSlot = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Top) -
+        sizeof(Luau::TValue);
+    const auto indexTable = *reinterpret_cast<const std::uintptr_t*>(indexSlot);
+    Pop(thread, 3);
+
+    return indexType == Offsets::TValue::Table && indexTable == executorEnv;
 }
 
 std::int32_t GetThreadIdentity(void* thread)
