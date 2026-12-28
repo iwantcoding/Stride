@@ -90,6 +90,7 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Library.cpp
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
+  src/Bridge/Library/Encoding.cpp
   src/Bridge/Library/Miscellaneous/Clipboard.cpp
   src/Bridge/Library/Miscellaneous/Executor.cpp
   src/Bridge/Library/Miscellaneous/Http.cpp

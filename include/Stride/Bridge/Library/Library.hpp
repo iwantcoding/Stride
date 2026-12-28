@@ -17,5 +17,6 @@ void RegisterReflection(Execution::Environment& env);
 void RegisterMetatable(Execution::Environment& env);
 void RegisterClosures(Execution::Environment& env);
 void RegisterDrawing(Execution::Environment& env);
+void RegisterEncoding(Execution::Environment& env);
 
 }
