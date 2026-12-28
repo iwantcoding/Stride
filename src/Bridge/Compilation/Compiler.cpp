@@ -44,7 +44,6 @@ local userChunk = ...
 
 task.defer(function()
     local ok, err = xpcall(function()
-        -- Stage 2A isolation: test without mutating TLS ThreadIdentityContext
         setthreadidentity(8)
         -- let's actually not do this, security nightmares
         --setthreadcapabilities()
