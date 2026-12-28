@@ -509,12 +509,85 @@ int GetSenv(void* L)
     return ThrowScriptError(libBase, L, "getsenv: script is not running");
 }
 
+int GetCallingScript(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (L == nullptr || libBase == 0)
+    {
+        return 0;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(L);
+    const auto ci = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Ci);
+    const auto baseCi = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::BaseCi);
+    if (!IsUserPointer(ci) || !IsUserPointer(baseCi) || ci <= baseCi)
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    for (std::uintptr_t frame = ci - Client::Offsets::CallInfo::Stride;
+         frame >= baseCi;
+         frame -= Client::Offsets::CallInfo::Stride)
+    {
+        const auto funcSlot = *reinterpret_cast<const std::uintptr_t*>(
+            frame + Client::Offsets::CallInfo::Func);
+        if (!IsUserPointer(funcSlot))
+        {
+            if (frame == baseCi)
+            {
+                break;
+            }
+            continue;
+        }
+
+        const auto closure = *reinterpret_cast<const std::uintptr_t*>(funcSlot);
+        if (!IsUserPointer(closure))
+        {
+            if (frame == baseCi)
+            {
+                break;
+            }
+            continue;
+        }
+
+        const auto isC = *reinterpret_cast<const std::uint8_t*>(
+            closure + Client::Offsets::Closure::IsC);
+        if (isC == 0)
+        {
+            const auto env = *reinterpret_cast<const std::uintptr_t*>(
+                closure + Client::Offsets::Closure::Env);
+            if (IsUserPointer(env))
+            {
+                Client::Runtime::PushTable(L, env);
+                const int scriptType = Client::Runtime::GetField(libBase, L, -1, "script");
+                Client::Runtime::Remove(L, -2);
+                if (scriptType == Client::Offsets::TValue::Userdata ||
+                    scriptType == Client::Offsets::TValue::Object)
+                {
+                    return 1;
+                }
+                Client::Runtime::Pop(L, 1);
+            }
+        }
+
+        if (frame == baseCi)
+        {
+            break;
+        }
+    }
+
+    return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+}
+
 }
 
 void RegisterScripts(Execution::Environment& env)
 {
     env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
     env.RegisterFunction("getsenv", &GetSenv);
+    env.RegisterFunction("getcallingscript", &GetCallingScript);
 }
 
 }

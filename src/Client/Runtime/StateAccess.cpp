@@ -415,12 +415,14 @@ void Remove(void* thread, int index)
     const auto state = reinterpret_cast<std::uintptr_t>(thread);
     const auto base = *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Base);
     const auto top = *reinterpret_cast<std::uintptr_t*>(state + Offsets::LuaState::Top);
-    if (index < 1)
+    const int topCount = GetTop(thread);
+    const int absoluteIndex = index > 0 ? index : topCount + index + 1;
+    if (absoluteIndex < 1 || absoluteIndex > topCount)
     {
         return;
     }
 
-    const auto slot = base + static_cast<std::uintptr_t>(index - 1) * 16;
+    const auto slot = base + static_cast<std::uintptr_t>(absoluteIndex - 1) * 16;
     if (slot >= top)
     {
         return;
@@ -788,9 +790,6 @@ void DisableUserdataDirectAccessForObject(void* thread, int idx)
     const auto utag = static_cast<std::uintptr_t>(
         *reinterpret_cast<const std::uint8_t*>(udata + Offsets::LuauUserdata::Tag));
 
-    // Clear L->global->udatadirect[utag] and udatadirectfields[utag] so
-    // LOP_GETUDATAKS / LOP_SETUDATAKS / LOP_NAMECALLUDATA / LOP_GETTABLEKS
-    // fall back to udata->metatable.
     const auto directEntry = globalState + Offsets::GlobalState::UdataDirect +
         utag * Offsets::GlobalState::UdataDirectStride;
     *reinterpret_cast<std::uintptr_t*>(directEntry + Offsets::UdataDirect::IndexCallback) = 0;

@@ -1,30 +1,37 @@
 #include <Stride/Bridge/Library/Library.hpp>
 
+#include <Stride/Client/Offsets.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace Stride::Bridge::Library {
 
 namespace {
 
+int ThrowMetatableError(std::uintptr_t libBase, void* L, std::string_view message)
+{
+    Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+    return Client::Runtime::kThrowErrorSentinel;
+}
+
 int GetRawMetatable(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
     if (Client::Runtime::GetTop(L) < 1)
     {
-        constexpr std::string_view message =
-            "bad argument #1 to 'getrawmetatable' (value expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #1 to 'getrawmetatable' (value expected)");
     }
 
-    if (Client::Runtime::GetMetaTable(libBase, L, 1) == 0)
+    if (!TryPushRawMetatable(libBase, L, 1))
     {
         return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
     }
-    Client::Runtime::DisableUserdataDirectAccessForObject(L, 1);
     return 1;
 }
 
@@ -33,26 +40,20 @@ int SetRawMetatable(void* L)
     const std::uintptr_t libBase = GetLibBase();
     if (Client::Runtime::GetTop(L) < 2)
     {
-        constexpr std::string_view message =
-            "bad argument #2 to 'setrawmetatable' (table or nil expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'setrawmetatable' (table or nil expected)");
     }
 
-    std::int32_t metatableType = 0;
-    if (!Client::Runtime::TryGetValueType(L, 2, metatableType) ||
-        (metatableType != Client::Runtime::kTypeTable &&
-         metatableType != Client::Runtime::kTypeNil))
+    if (!TrySetRawMetatable(libBase, L, 1, 2))
     {
-        constexpr std::string_view message =
-            "bad argument #2 to 'setrawmetatable' (table or nil expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'setrawmetatable' (table or nil expected)");
     }
 
-    Client::Runtime::PushValue(libBase, L, 2);
-    Client::Runtime::SetMetaTable(libBase, L, 1);
-    Client::Runtime::DisableUserdataDirectAccessForObject(L, 1);
     Client::Runtime::PushValue(libBase, L, 1);
     return 1;
 }
@@ -64,19 +65,19 @@ int SetReadOnly(void* L)
     if (!Client::Runtime::TryGetValueType(L, 1, tableType) ||
         tableType != Client::Runtime::kTypeTable)
     {
-        constexpr std::string_view message =
-            "bad argument #1 to 'setreadonly' (table expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #1 to 'setreadonly' (table expected)");
     }
 
     bool enabled = false;
     if (!Client::Runtime::TryGetBoolean(L, 2, enabled))
     {
-        constexpr std::string_view message =
-            "bad argument #2 to 'setreadonly' (boolean expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'setreadonly' (boolean expected)");
     }
 
     Client::Runtime::SetReadOnly(libBase, L, 1, enabled);
@@ -89,16 +90,141 @@ int IsReadOnly(void* L)
     bool readOnly = false;
     if (!Client::Runtime::TryIsTableReadOnly(L, 1, readOnly))
     {
-        constexpr std::string_view message =
-            "bad argument #1 to 'isreadonly' (table expected)";
-        Client::Runtime::PushLString(libBase, L, message.data(), message.size());
-        return Client::Runtime::kThrowErrorSentinel;
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #1 to 'isreadonly' (table expected)");
     }
 
     Client::Runtime::PushBoolean(L, readOnly);
     return 1;
 }
 
+int HookMetamethod(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (Client::Runtime::GetTop(L) < 3)
+    {
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #1 to 'hookmetamethod' (expected 3 arguments)");
+    }
+
+    std::int32_t nameType = 0;
+    if (!Client::Runtime::TryGetValueType(L, 2, nameType) ||
+        nameType != Client::Offsets::TValue::String)
+    {
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'hookmetamethod' (string expected)");
+    }
+
+    std::size_t nameLength = 0;
+    const char* namePtr = Client::Runtime::ToLString(libBase, L, 2, &nameLength);
+    if (namePtr == nullptr || nameLength == 0)
+    {
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'hookmetamethod' (non-empty string expected)");
+    }
+    const std::string metamethodName(namePtr, nameLength);
+
+    bool hookIsC = false;
+    if (!Client::Runtime::TryGetClosureType(L, 3, hookIsC))
+    {
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #3 to 'hookmetamethod' (function expected)");
+    }
+
+    if (!TryPushRawMetatable(libBase, L, 1))
+    {
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #1 to 'hookmetamethod' (object has no metatable)");
+    }
+
+    Client::Runtime::GetField(libBase, L, -1, metamethodName.c_str());
+    Client::Runtime::Remove(L, -2);
+
+    bool mmIsC = false;
+    if (!Client::Runtime::TryGetClosureType(L, -1, mmIsC))
+    {
+        Client::Runtime::Pop(L, 1);
+        return ThrowMetatableError(
+            libBase,
+            L,
+            "bad argument #2 to 'hookmetamethod' (metamethod is not a function)");
+    }
+
+    std::string error;
+    if (!TryHookClosure(libBase, L, -1, 3, "hookmetamethod", error))
+    {
+        Client::Runtime::Pop(L, 1);
+        return ThrowMetatableError(libBase, L, error);
+    }
+
+    Client::Runtime::Remove(L, -2);
+    return 1;
+}
+
+}
+
+bool TryPushRawMetatable(std::uintptr_t libBase, void* L, int objectIndex)
+{
+    if (libBase == 0 || L == nullptr)
+    {
+        return false;
+    }
+
+    const int top = Client::Runtime::GetTop(L);
+    const int absObject = objectIndex > 0 ? objectIndex : top + objectIndex + 1;
+    if (absObject <= 0 || absObject > top)
+    {
+        return false;
+    }
+
+    if (Client::Runtime::GetMetaTable(libBase, L, absObject) == 0)
+    {
+        return false;
+    }
+
+    Client::Runtime::DisableUserdataDirectAccessForObject(L, absObject);
+    return true;
+}
+
+bool TrySetRawMetatable(std::uintptr_t libBase, void* L, int objectIndex, int metatableIndex)
+{
+    if (libBase == 0 || L == nullptr)
+    {
+        return false;
+    }
+
+    const int top = Client::Runtime::GetTop(L);
+    const int absObject = objectIndex > 0 ? objectIndex : top + objectIndex + 1;
+    const int absMetatable = metatableIndex > 0 ? metatableIndex : top + metatableIndex + 1;
+    if (absObject <= 0 || absObject > top || absMetatable <= 0 || absMetatable > top)
+    {
+        return false;
+    }
+
+    std::int32_t metatableType = 0;
+    if (!Client::Runtime::TryGetValueType(L, absMetatable, metatableType) ||
+        (metatableType != Client::Runtime::kTypeTable &&
+         metatableType != Client::Runtime::kTypeNil))
+    {
+        return false;
+    }
+
+    Client::Runtime::PushValue(libBase, L, absMetatable);
+    Client::Runtime::SetMetaTable(libBase, L, absObject);
+    Client::Runtime::DisableUserdataDirectAccessForObject(L, absObject);
+    return true;
 }
 
 void RegisterMetatable(Execution::Environment& env)
@@ -107,6 +233,7 @@ void RegisterMetatable(Execution::Environment& env)
     env.RegisterFunction("setrawmetatable", &SetRawMetatable);
     env.RegisterFunction("setreadonly", &SetReadOnly);
     env.RegisterFunction("isreadonly", &IsReadOnly);
+    env.RegisterFunction("hookmetamethod", &HookMetamethod);
 }
 
 }

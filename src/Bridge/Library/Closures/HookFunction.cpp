@@ -202,6 +202,7 @@ bool BuildLuauHookTrampoline(
     void* L,
     std::uintptr_t targetClosure,
     std::uintptr_t hookClosure,
+    int hookIndex,
     std::uintptr_t& outInnerProto)
 {
     static const std::vector<char> encodedBytecode = [libBase]() {
@@ -283,7 +284,7 @@ bool BuildLuauHookTrampoline(
     Client::Runtime::CreateTable(libBase, L, 2, 0);
     Client::Runtime::PushValue(libBase, L, -2);
     Client::Runtime::RawSetI(libBase, L, -2, 1);
-    Client::Runtime::PushValue(libBase, L, 2);
+    Client::Runtime::PushValue(libBase, L, hookIndex);
     Client::Runtime::RawSetI(libBase, L, -2, 2);
     SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, -1);
 
@@ -364,100 +365,10 @@ namespace {
 int HookFunction(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
-    bool targetIsC = false;
-    bool hookIsC = false;
-    if (!Client::Runtime::TryGetClosureType(L, 1, targetIsC))
+    std::string error;
+    if (!TryHookClosure(libBase, L, 1, 2, "hookfunction", error))
     {
-        return ThrowLuauError(libBase, L, "bad argument #1 to 'hookfunction' (function expected)");
-    }
-    if (!Client::Runtime::TryGetClosureType(L, 2, hookIsC))
-    {
-        return ThrowLuauError(libBase, L, "bad argument #2 to 'hookfunction' (function expected)");
-    }
-
-    const std::uintptr_t targetClosure = GetStackClosureAddress(L, 1);
-    const std::uintptr_t hookClosure = GetStackClosureAddress(L, 2);
-    if (targetClosure < kMinUserAddress || hookClosure < kMinUserAddress)
-    {
-        return ThrowLuauError(libBase, L, "hookfunction: invalid closure pointer");
-    }
-
-    if (!Client::Runtime::TryCloneClosure(libBase, L, 1))
-    {
-        return ThrowLuauError(libBase, L, "hookfunction: failed to clone target closure");
-    }
-    const int oldCloneIndex = Client::Runtime::GetTop(L);
-
-    bool isFirstHook = false;
-    OriginalClosureSnapshot firstSnapshot{};
-    {
-        std::lock_guard lock(gHookStateMutex);
-        if (gHookSnapshots.find(targetClosure) == gHookSnapshots.end())
-        {
-            firstSnapshot = CaptureClosureSnapshot(targetClosure, targetIsC);
-            gHookSnapshots.emplace(targetClosure, std::move(firstSnapshot));
-            isFirstHook = true;
-        }
-    }
-    if (isFirstHook)
-    {
-        SetRegistryHookEntry(libBase, L, kHookOriginalsRegistryKey, targetClosure, oldCloneIndex);
-    }
-
-    const auto targetNUpvalues = *reinterpret_cast<const std::uint8_t*>(
-        targetClosure + Client::Offsets::Closure::NUpvalues);
-    const auto hookNUpvalues = *reinterpret_cast<const std::uint8_t*>(
-        hookClosure + Client::Offsets::Closure::NUpvalues);
-
-    if (!targetIsC && !hookIsC && hookNUpvalues <= targetNUpvalues)
-    {
-        std::lock_guard lock(gHookStateMutex);
-        gHookedCTargets.erase(targetClosure);
-        const OriginalClosureSnapshot hookSnapshot = CaptureClosureSnapshot(hookClosure, false);
-        RestoreClosureSnapshot(targetClosure, hookSnapshot);
-        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, 2);
-    }
-    else if (!targetIsC)
-    {
-        std::uintptr_t innerProto = 0;
-        if (!BuildLuauHookTrampoline(libBase, L, targetClosure, hookClosure, innerProto))
-        {
-            return ThrowLuauError(libBase, L, "hookfunction: failed to build Luau trampoline");
-        }
-        std::lock_guard lock(gHookStateMutex);
-        gHookedCTargets.erase(targetClosure);
-        *reinterpret_cast<std::uintptr_t*>(
-            targetClosure + Client::Offsets::LuauClosure::Prototype) = innerProto;
-        *reinterpret_cast<std::uint8_t*>(
-            targetClosure + Client::Offsets::Closure::StackSize) =
-            *reinterpret_cast<const std::uint8_t*>(
-                innerProto + Client::Offsets::LuauPrototype::MaxStackSize);
-        *reinterpret_cast<std::uint8_t*>(
-            targetClosure + Client::Offsets::Closure::NUpvalues) = 0;
-    }
-    else if (hookIsC && hookNUpvalues <= targetNUpvalues)
-    {
-        std::lock_guard lock(gHookStateMutex);
-        gHookedCTargets.erase(targetClosure);
-        const OriginalClosureSnapshot hookSnapshot = CaptureClosureSnapshot(hookClosure, true);
-        RestoreClosureSnapshot(targetClosure, hookSnapshot);
-        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, 2);
-    }
-    else
-    {
-        {
-            std::lock_guard lock(gHookStateMutex);
-            gHookedCTargets[targetClosure] = hookClosure;
-        }
-        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, 2);
-        *reinterpret_cast<std::uintptr_t*>(
-            targetClosure + Client::Offsets::CClosure::Continuation) =
-            reinterpret_cast<std::uintptr_t>(&HookedCClosureContinuation);
-        *reinterpret_cast<std::uintptr_t*>(
-            targetClosure + Client::Offsets::CClosure::F) =
-            reinterpret_cast<std::uintptr_t>(&StrideHookedCClosureStub);
-        *reinterpret_cast<std::uint8_t*>(
-            targetClosure + Client::Offsets::Closure::NUpvalues) = 0;
+        return ThrowLuauError(libBase, L, error);
     }
 
     return 1;
@@ -498,6 +409,133 @@ void RegisterHookFunction(Execution::Environment& env)
 {
     env.RegisterFunction("hookfunction", &HookFunction);
     env.RegisterFunction("restorefunction", &RestoreFunction);
+}
+
+bool TryHookClosure(
+    std::uintptr_t libBase,
+    void* L,
+    int targetIndex,
+    int hookIndex,
+    std::string_view callerName,
+    std::string& outError)
+{
+    if (L == nullptr || libBase == 0)
+    {
+        outError = std::string(callerName) + ": invalid state";
+        return false;
+    }
+
+    const int top = Client::Runtime::GetTop(L);
+    const int absTarget = targetIndex > 0 ? targetIndex : top + targetIndex + 1;
+    const int absHook = hookIndex > 0 ? hookIndex : top + hookIndex + 1;
+
+    bool targetIsC = false;
+    bool hookIsC = false;
+    if (!Client::Runtime::TryGetClosureType(L, absTarget, targetIsC))
+    {
+        outError = "bad argument #1 to '" + std::string(callerName) + "' (function expected)";
+        return false;
+    }
+    if (!Client::Runtime::TryGetClosureType(L, absHook, hookIsC))
+    {
+        outError = "bad argument #2 to '" + std::string(callerName) + "' (function expected)";
+        return false;
+    }
+
+    const std::uintptr_t targetClosure = GetStackClosureAddress(L, absTarget);
+    const std::uintptr_t hookClosure = GetStackClosureAddress(L, absHook);
+    if (targetClosure < kMinUserAddress || hookClosure < kMinUserAddress)
+    {
+        outError = std::string(callerName) + ": invalid closure pointer";
+        return false;
+    }
+
+    if (!Client::Runtime::TryCloneClosure(libBase, L, absTarget))
+    {
+        outError = std::string(callerName) + ": failed to clone target closure";
+        return false;
+    }
+    const int oldCloneIndex = Client::Runtime::GetTop(L);
+
+    bool isFirstHook = false;
+    std::uint8_t targetCapacity = 0;
+    {
+        std::lock_guard lock(gHookStateMutex);
+        auto existing = gHookSnapshots.find(targetClosure);
+        if (existing == gHookSnapshots.end())
+        {
+            OriginalClosureSnapshot firstSnapshot = CaptureClosureSnapshot(targetClosure, targetIsC);
+            targetCapacity = firstSnapshot.nUpvalues;
+            gHookSnapshots.emplace(targetClosure, std::move(firstSnapshot));
+            isFirstHook = true;
+        }
+        else
+        {
+            targetCapacity = existing->second.nUpvalues;
+        }
+    }
+    if (isFirstHook)
+    {
+        SetRegistryHookEntry(libBase, L, kHookOriginalsRegistryKey, targetClosure, oldCloneIndex);
+    }
+
+    const auto hookNUpvalues = *reinterpret_cast<const std::uint8_t*>(
+        hookClosure + Client::Offsets::Closure::NUpvalues);
+
+    if (!targetIsC && !hookIsC && hookNUpvalues <= targetCapacity)
+    {
+        std::lock_guard lock(gHookStateMutex);
+        gHookedCTargets.erase(targetClosure);
+        const OriginalClosureSnapshot hookSnapshot = CaptureClosureSnapshot(hookClosure, false);
+        RestoreClosureSnapshot(targetClosure, hookSnapshot);
+        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, absHook);
+    }
+    else if (!targetIsC)
+    {
+        std::uintptr_t innerProto = 0;
+        if (!BuildLuauHookTrampoline(libBase, L, targetClosure, hookClosure, absHook, innerProto))
+        {
+            Client::Runtime::Pop(L, 1);
+            outError = std::string(callerName) + ": failed to build Luau trampoline";
+            return false;
+        }
+        std::lock_guard lock(gHookStateMutex);
+        gHookedCTargets.erase(targetClosure);
+        *reinterpret_cast<std::uintptr_t*>(
+            targetClosure + Client::Offsets::LuauClosure::Prototype) = innerProto;
+        *reinterpret_cast<std::uint8_t*>(
+            targetClosure + Client::Offsets::Closure::StackSize) =
+            *reinterpret_cast<const std::uint8_t*>(
+                innerProto + Client::Offsets::LuauPrototype::MaxStackSize);
+        *reinterpret_cast<std::uint8_t*>(
+            targetClosure + Client::Offsets::Closure::NUpvalues) = 0;
+    }
+    else if (hookIsC && hookNUpvalues <= targetCapacity)
+    {
+        std::lock_guard lock(gHookStateMutex);
+        gHookedCTargets.erase(targetClosure);
+        const OriginalClosureSnapshot hookSnapshot = CaptureClosureSnapshot(hookClosure, true);
+        RestoreClosureSnapshot(targetClosure, hookSnapshot);
+        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, absHook);
+    }
+    else
+    {
+        {
+            std::lock_guard lock(gHookStateMutex);
+            gHookedCTargets[targetClosure] = hookClosure;
+        }
+        SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, absHook);
+        *reinterpret_cast<std::uintptr_t*>(
+            targetClosure + Client::Offsets::CClosure::Continuation) =
+            reinterpret_cast<std::uintptr_t>(&HookedCClosureContinuation);
+        *reinterpret_cast<std::uintptr_t*>(
+            targetClosure + Client::Offsets::CClosure::F) =
+            reinterpret_cast<std::uintptr_t>(&StrideHookedCClosureStub);
+        *reinterpret_cast<std::uint8_t*>(
+            targetClosure + Client::Offsets::Closure::NUpvalues) = 0;
+    }
+
+    return true;
 }
 
 }
