@@ -96,6 +96,9 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Scripts.cpp
   src/Bridge/Library/Reflection.cpp
   src/Bridge/Library/Metatable.cpp
+  src/Bridge/Library/Drawing.cpp
+  src/Bridge/Drawing/DrawingStore.cpp
+  src/Bridge/Drawing/VulkanOverlay.cpp
   src/Bridge/Library/Closures/Closures.cpp
   src/Bridge/Library/Closures/HookFunction.cpp
   src/Bridge/Library/Closures/Loadstring.cpp
@@ -109,6 +112,8 @@ target_compile_features(StridePreload PRIVATE cxx_std_20)
 target_include_directories(StridePreload PRIVATE
   include
   "${STRIDE_GENERATED_INCLUDE_DIR}"
+  third_party/cordial/crates/cordial-runtime/include
+  third_party/stb
 )
 target_link_libraries(StridePreload PRIVATE Luau.Compiler Winux::Winux "${ZSTD_LIBRARY}" ImGui::ImGui)
 set_target_properties(StridePreload PROPERTIES

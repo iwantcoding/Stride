@@ -156,6 +156,23 @@ asm(
 #error "StrideRegisteredCFunctionStub requires x86_64"
 #endif
 
+void Environment::PushFunction(
+    std::uintptr_t libBase,
+    void* thread,
+    const char* debugName,
+    Client::Functions::LuaCFunction fn,
+    Client::Functions::LuaContinuation continuation)
+{
+    Client::Runtime::PushLightUserdata(thread, reinterpret_cast<void*>(fn));
+    Client::Runtime::PushCClosure(
+        libBase,
+        thread,
+        &StrideRegisteredCFunctionStub,
+        debugName,
+        continuation,
+        1);
+}
+
 void Environment::RegisterFunction(
     std::string name,
     Client::Functions::LuaCFunction fn,
@@ -191,6 +208,24 @@ void Environment::RegisterFunction(
         .fn = fn,
         .continuation = continuation,
         .access = access});
+}
+
+void Environment::RegisterInitializer(ThreadInitializer initializer)
+{
+    if (initializer == nullptr)
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto existing : initializers_)
+    {
+        if (existing == initializer)
+        {
+            return;
+        }
+    }
+    initializers_.push_back(initializer);
 }
 
 bool Environment::ApplyToThread(
@@ -232,9 +267,11 @@ bool Environment::ApplyToThread(
     }
 
     std::vector<Entry> snapshot;
+    std::vector<ThreadInitializer> initSnapshot;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         snapshot = entries_;
+        initSnapshot = initializers_;
     }
 
     const bool executorEnvironmentCreated =
@@ -302,6 +339,14 @@ bool Environment::ApplyToThread(
             Client::Runtime::SetField(libBase, thread, -3, entry.name.c_str());
         }
         Client::Runtime::Pop(thread, 1);
+    }
+
+    for (const auto initializer : initSnapshot)
+    {
+        const int executorEnvIndex = executorEnvironmentCreated
+            ? Client::Runtime::GetTop(thread)
+            : 0;
+        initializer(libBase, thread, executorEnvIndex, executorEnvironmentCreated);
     }
 
     Client::Runtime::Pop(thread, 1);

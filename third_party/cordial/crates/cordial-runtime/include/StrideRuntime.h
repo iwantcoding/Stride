@@ -54,6 +54,47 @@ enum {
     HostLibc = 4
 };
 
+typedef struct CordialVulkanSwapchainInfo {
+    uint32_t structSize;
+    uint32_t pad0;
+    uint64_t instance;
+    uint64_t physicalDevice;
+    uint64_t device;
+    uint32_t queueFamilyIndex;
+    uint32_t pad1;
+    uint64_t queue;
+    uint64_t swapchain;
+    uint32_t format;
+    uint32_t width;
+    uint32_t height;
+    uint32_t minImageCount;
+    uint32_t imageCount;
+    uint32_t pad2;
+    const uint64_t *images;
+    void *getInstanceProcAddr;
+    void *getDeviceProcAddr;
+} CordialVulkanSwapchainInfo;
+
+typedef struct CordialVulkanPresentInfo {
+    uint32_t structSize;
+    uint32_t pad0;
+    uint64_t device;
+    uint64_t queue;
+    uint64_t swapchain;
+    uint32_t imageIndex;
+    uint32_t waitSemaphoreCount;
+    const uint64_t *waitSemaphores;
+} CordialVulkanPresentInfo;
+
+typedef struct CordialVulkanOverlayCallbacks {
+    uint32_t structSize;
+    uint32_t pad0;
+    void (*onSwapchainCreated)(const CordialVulkanSwapchainInfo *info, void *userData);
+    void (*onSwapchainDestroyed)(uint64_t swapchain, void *userData);
+    uint64_t (*onPresent)(const CordialVulkanPresentInfo *info, void *userData);
+    void *userData;
+} CordialVulkanOverlayCallbacks;
+
 #ifdef __cplusplus
 extern "C" {
 #endif

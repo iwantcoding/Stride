@@ -201,6 +201,26 @@ bool TryGetThreadScriptContext(void* thread, std::uintptr_t& outScriptContext)
     return outScriptContext >= 0x10000;
 }
 
+bool EnableRequireBypass(std::uintptr_t scriptContext)
+{
+    if (scriptContext < 0x10000)
+    {
+        return false;
+    }
+
+    auto* const bypass = reinterpret_cast<std::uint8_t*>(
+        scriptContext + Offsets::ScriptContext::RequireBypass);
+    if (*bypass != 1)
+    {
+        *bypass = 1;
+        Diagnostics::Debug(
+            "client: enabled ScriptContext::RequireBypass at ",
+            Diagnostics::Hex(scriptContext + Offsets::ScriptContext::RequireBypass));
+    }
+
+    return true;
+}
+
 void* NewThread(std::uintptr_t libBase, void* rootState)
 {
     const auto fn = Functions::Resolve<Functions::LuaNewThreadFn>(libBase, Functions::Luau::lua_newthread);
@@ -449,6 +469,23 @@ bool PrepareClosureCall(
     return true;
 }
 
+void Call(
+    std::uintptr_t libBase,
+    void* thread,
+    int nargs,
+    int nresults)
+{
+    if (libBase == 0 || thread == nullptr)
+    {
+        return;
+    }
+
+    const auto call = Functions::Resolve<Functions::LuaCallFn>(
+        libBase,
+        Functions::Luau::lua_call);
+    call(thread, nargs, nresults);
+}
+
 bool CallStackClosureYieldable(
     std::uintptr_t libBase,
     void* thread,
@@ -659,6 +696,22 @@ void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec)
 {
     const auto createTable = Functions::Resolve<Functions::LuaCreateTableFn>(libBase, Functions::Luau::lua_createtable);
     createTable(thread, narr, nrec);
+}
+
+void* NewUserdataTagged(std::uintptr_t libBase, void* thread, std::size_t size, int tag)
+{
+    const auto newUserdata = Functions::Resolve<Functions::LuaNewUserdataTaggedFn>(
+        libBase,
+        Functions::Luau::lua_newuserdatatagged);
+    return newUserdata(thread, size, tag);
+}
+
+void* ToUserdata(std::uintptr_t libBase, void* thread, int idx)
+{
+    const auto toUserdata = Functions::Resolve<Functions::LuaToUserdataFn>(
+        libBase,
+        Functions::Luau::lua_touserdata);
+    return toUserdata(thread, idx);
 }
 
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n)

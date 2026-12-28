@@ -40,6 +40,7 @@ bool TryAcquireScriptContext(std::uintptr_t dataModel, std::uintptr_t& outScript
 bool TryAcquireLuaState(std::uintptr_t scriptContext, void*& outLuaState);
 bool TryAcquireRuntimeState(std::uintptr_t libBase, RuntimeState& outState);
 bool TryGetThreadScriptContext(void* thread, std::uintptr_t& outScriptContext);
+bool EnableRequireBypass(std::uintptr_t scriptContext);
 std::optional<std::string_view> ReadString(
     std::uintptr_t address,
     std::size_t maxLength);
@@ -77,6 +78,11 @@ bool PrepareClosureCall(
     void* thread,
     int nargs,
     const char* fieldName);
+void Call(
+    std::uintptr_t libBase,
+    void* thread,
+    int nargs,
+    int nresults);
 bool CallStackClosureYieldable(
     std::uintptr_t libBase,
     void* thread,
@@ -95,6 +101,8 @@ bool PushCallerEnvironment(void* thread);
 bool TryGetCallerCapabilities(void* thread, const std::uint64_t*& capabilities);
 bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
+void* NewUserdataTagged(std::uintptr_t libBase, void* thread, std::size_t size, int tag = 0);
+void* ToUserdata(std::uintptr_t libBase, void* thread, int idx);
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
 int GetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);

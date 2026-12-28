@@ -452,12 +452,27 @@ extern "C" fn vk_queue_present_khr(queue: *mut c_void, info: *const c_void) -> i
         return 0;
     }
 
-    if super::capture::pending() || crate::recording::frame_due() {
-        take_capture(queue, info);
+    let f: extern "C" fn(*mut c_void, *const c_void) -> i32 = unsafe { std::mem::transmute(f) };
+    let mut patched_present_info: VkPresentInfoKhr;
+    let mut wait_semaphore_override: u64 = 0;
+    let mut present_info_ptr = info;
+
+    if !info.is_null() {
+        let sem = overlay_on_present(queue, info);
+        if sem != 0 {
+            wait_semaphore_override = sem;
+            patched_present_info = unsafe { std::ptr::read_unaligned(info as *const VkPresentInfoKhr) };
+            patched_present_info.wait_semaphore_count = 1;
+            patched_present_info.p_wait_semaphores = &wait_semaphore_override;
+            present_info_ptr = &patched_present_info as *const VkPresentInfoKhr as *const c_void;
+        }
     }
 
-    let f: extern "C" fn(*mut c_void, *const c_void) -> i32 = unsafe { std::mem::transmute(f) };
-    let rc = f(queue, info);
+    if super::capture::pending() || crate::recording::frame_due() {
+        take_capture(queue, present_info_ptr);
+    }
+
+    let rc = f(queue, present_info_ptr);
     if rc != VK_SUCCESS {
         report_present_result(rc);
     }
@@ -1025,6 +1040,14 @@ extern "C" fn vk_create_swapchain_khr(
                 info.image_extent.height,
                 info.image_format as u32,
             );
+            overlay_notify_swapchain_created(
+                device,
+                *swapchain_out,
+                info.image_extent.width,
+                info.image_extent.height,
+                info.image_format as u32,
+                info.min_image_count,
+            );
             #[cfg(feature = "vr")]
             if super::xr_mirror::SESSION.load(std::sync::atomic::Ordering::Relaxed) {
                 let mut kept = *info;
@@ -1051,36 +1074,223 @@ extern "C" fn vk_create_swapchain_khr(
     rc
 }
 
-#[cfg(feature = "vr")]
 static HOST_DESTROY_SWAPCHAIN: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-#[cfg(not(feature = "vr"))]
 fn destroy_swapchain_entry(host: *mut c_void) -> *mut c_void {
-    host
-}
-
-#[cfg(feature = "vr")]
-fn destroy_swapchain_entry(host: *mut c_void) -> *mut c_void {
-    if host.is_null() || crate::data::build() != crate::data::Build::Quest {
+    if host.is_null() {
         return host;
     }
     HOST_DESTROY_SWAPCHAIN.store(host as usize, std::sync::atomic::Ordering::Relaxed);
     vk_destroy_swapchain_khr as *const () as *mut c_void
 }
 
-#[cfg(feature = "vr")]
 extern "C" fn vk_destroy_swapchain_khr(
     device: *mut c_void,
     swapchain: u64,
     allocator: *const c_void,
 ) {
+    overlay_notify_swapchain_destroyed(swapchain);
+    #[cfg(feature = "vr")]
     super::xr_mirror::forget_swapchain(swapchain);
     let f = HOST_DESTROY_SWAPCHAIN.load(std::sync::atomic::Ordering::Relaxed);
     if f != 0 {
         let f: extern "C" fn(*mut c_void, u64, *const c_void) = unsafe { std::mem::transmute(f) };
         f(device, swapchain, allocator);
     }
+}
+
+#[repr(C)]
+struct VkPresentInfoKhr {
+    s_type: u32,
+    _pad0: u32,
+    p_next: *const c_void,
+    wait_semaphore_count: u32,
+    _pad1: u32,
+    p_wait_semaphores: *const u64,
+    swapchain_count: u32,
+    _pad2: u32,
+    p_swapchains: *const u64,
+    p_image_indices: *const u32,
+    p_results: *mut i32,
+}
+
+#[repr(C)]
+pub struct OverlaySwapchainInfo {
+    pub struct_size: u32,
+    pub _pad0: u32,
+    pub instance: u64,
+    pub physical_device: u64,
+    pub device: u64,
+    pub queue_family_index: u32,
+    pub _pad1: u32,
+    pub queue: u64,
+    pub swapchain: u64,
+    pub format: u32,
+    pub width: u32,
+    pub height: u32,
+    pub min_image_count: u32,
+    pub image_count: u32,
+    pub _pad2: u32,
+    pub images: *const u64,
+    pub get_instance_proc_addr: *const c_void,
+    pub get_device_proc_addr: *const c_void,
+}
+
+#[repr(C)]
+pub struct OverlayPresentInfo {
+    pub struct_size: u32,
+    pub _pad0: u32,
+    pub device: u64,
+    pub queue: u64,
+    pub swapchain: u64,
+    pub image_index: u32,
+    pub wait_semaphore_count: u32,
+    pub wait_semaphores: *const u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OverlayCallbacks {
+    pub struct_size: u32,
+    pub _pad0: u32,
+    pub on_swapchain_created: Option<extern "C" fn(*const OverlaySwapchainInfo, *mut c_void)>,
+    pub on_swapchain_destroyed: Option<extern "C" fn(u64, *mut c_void)>,
+    pub on_present: Option<extern "C" fn(*const OverlayPresentInfo, *mut c_void) -> u64>,
+    pub user_data: *mut c_void,
+}
+
+unsafe impl Send for OverlayCallbacks {}
+unsafe impl Sync for OverlayCallbacks {}
+
+static OVERLAY_CALLBACKS: std::sync::Mutex<Option<OverlayCallbacks>> = std::sync::Mutex::new(None);
+
+pub unsafe extern "C" fn register_overlay(callbacks: *const OverlayCallbacks) {
+    let mut guard = OVERLAY_CALLBACKS.lock().unwrap_or_else(|e| e.into_inner());
+    if callbacks.is_null() {
+        *guard = None;
+        return;
+    }
+    let cb = unsafe { *callbacks };
+    if (cb.struct_size as usize) < std::mem::size_of::<OverlayCallbacks>() {
+        return;
+    }
+    *guard = Some(cb);
+}
+
+fn overlay_notify_swapchain_created(
+    device: *mut c_void,
+    swapchain: u64,
+    width: u32,
+    height: u32,
+    format: u32,
+    min_image_count: u32,
+) {
+    let cb = *OVERLAY_CALLBACKS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(cb) = cb else { return };
+    let Some(on_created) = cb.on_swapchain_created else {
+        return;
+    };
+
+    let Some(h) = host() else { return };
+    let gdpa = HOST_GET_DEVICE_PROC_ADDR.load(std::sync::atomic::Ordering::Relaxed);
+    if gdpa == 0 {
+        return;
+    }
+    let gdpa_fn: extern "C" fn(u64, *const c_char) -> *mut c_void =
+        unsafe { std::mem::transmute(gdpa) };
+
+    let gsi_ptr = gdpa_fn(device as u64, c"vkGetSwapchainImagesKHR".as_ptr());
+    let gdq_ptr = gdpa_fn(device as u64, c"vkGetDeviceQueue".as_ptr());
+    if gsi_ptr.is_null() || gdq_ptr.is_null() {
+        return;
+    }
+
+    let gsi: extern "C" fn(u64, u64, *mut u32, *mut u64) -> i32 =
+        unsafe { std::mem::transmute(gsi_ptr) };
+    let gdq: extern "C" fn(u64, u32, u32, *mut u64) = unsafe { std::mem::transmute(gdq_ptr) };
+
+    let mut image_count = 0u32;
+    if gsi(device as u64, swapchain, &mut image_count, std::ptr::null_mut()) != VK_SUCCESS
+        || image_count == 0
+    {
+        return;
+    }
+    let mut images = vec![0u64; image_count as usize];
+    if gsi(device as u64, swapchain, &mut image_count, images.as_mut_ptr()) != VK_SUCCESS {
+        return;
+    }
+
+    let queue_family = super::capture::QUEUE_FAMILY.load(std::sync::atomic::Ordering::Relaxed) as u32;
+    let mut queue = 0u64;
+    gdq(device as u64, queue_family, 0, &mut queue);
+
+    let mut inst = HOST_INSTANCE.load(std::sync::atomic::Ordering::Relaxed);
+    if inst == 0 {
+        inst = INSTANCE.load(std::sync::atomic::Ordering::Relaxed);
+    }
+    let phys = PHYSICAL_DEVICE.load(std::sync::atomic::Ordering::Relaxed);
+
+    let info = OverlaySwapchainInfo {
+        struct_size: std::mem::size_of::<OverlaySwapchainInfo>() as u32,
+        _pad0: 0,
+        instance: inst as u64,
+        physical_device: phys as u64,
+        device: device as u64,
+        queue_family_index: queue_family,
+        _pad1: 0,
+        queue,
+        swapchain,
+        format,
+        width,
+        height,
+        min_image_count: min_image_count.max(2),
+        image_count,
+        _pad2: 0,
+        images: images.as_ptr(),
+        get_instance_proc_addr: h.get_instance_proc_addr as *const c_void,
+        get_device_proc_addr: gdpa as *const c_void,
+    };
+    on_created(&info, cb.user_data);
+}
+
+fn overlay_notify_swapchain_destroyed(swapchain: u64) {
+    let cb = *OVERLAY_CALLBACKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(cb) = cb {
+        if let Some(on_destroyed) = cb.on_swapchain_destroyed {
+            on_destroyed(swapchain, cb.user_data);
+        }
+    }
+}
+
+fn overlay_on_present(queue: *mut c_void, info: *const c_void) -> u64 {
+    let cb = *OVERLAY_CALLBACKS.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(cb) = cb else { return 0 };
+    let Some(on_present) = cb.on_present else {
+        return 0;
+    };
+    let present = unsafe { &*(info as *const VkPresentInfoKhr) };
+    if present.swapchain_count == 0 || present.p_swapchains.is_null() || present.p_image_indices.is_null()
+    {
+        return 0;
+    }
+    let device = super::capture::DEVICE.load(std::sync::atomic::Ordering::Relaxed) as u64;
+    if device == 0 {
+        return 0;
+    }
+    let swapchain = unsafe { *present.p_swapchains };
+    let image_index = unsafe { *present.p_image_indices };
+    let present_info = OverlayPresentInfo {
+        struct_size: std::mem::size_of::<OverlayPresentInfo>() as u32,
+        _pad0: 0,
+        device,
+        queue: queue as u64,
+        swapchain,
+        image_index,
+        wait_semaphore_count: present.wait_semaphore_count,
+        wait_semaphores: present.p_wait_semaphores,
+    };
+    on_present(&present_info, cb.user_data)
 }
 
 #[cfg(feature = "vr")]

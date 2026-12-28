@@ -25,6 +25,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     RegisterReflection(env);
     RegisterMetatable(env);
     RegisterClosures(env);
+    RegisterDrawing(env);
 }
 
 std::uintptr_t GetLibBase() noexcept

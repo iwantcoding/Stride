@@ -1,5 +1,7 @@
 #pragma once
 
+#include <StrideRuntime.h>
+
 #include <cstddef>
 #include <cstdint>
 
@@ -12,6 +14,7 @@ struct StartupApi
     std::uintptr_t codeBase;
     std::size_t codeSize;
     void* (*resolveSymbol)(const char* name);
+    void (*registerVulkanOverlay)(const Stride::Runtime::CordialVulkanOverlayCallbacks* callbacks);
 };
 
 struct StartupData

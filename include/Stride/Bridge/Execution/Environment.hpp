@@ -23,6 +23,19 @@ inline constexpr char kRobloxEnvironmentRegistryKey[] =
 class Environment
 {
 public:
+    using ThreadInitializer = void (*)(
+        std::uintptr_t libBase,
+        void* thread,
+        int executorEnvIndex,
+        bool executorEnvironmentCreated);
+
+    static void PushFunction(
+        std::uintptr_t libBase,
+        void* thread,
+        const char* debugName,
+        Client::Functions::LuaCFunction fn,
+        Client::Functions::LuaContinuation continuation = nullptr);
+
     void RegisterFunction(
         std::string name,
         Client::Functions::LuaCFunction fn,
@@ -32,6 +45,7 @@ public:
         Client::Functions::LuaCFunction fn,
         Client::Functions::LuaContinuation continuation,
         FunctionAccess access = FunctionAccess::Script);
+    void RegisterInitializer(ThreadInitializer initializer);
     bool ApplyToThread(
         std::uintptr_t libBase,
         void* thread,
@@ -48,6 +62,7 @@ private:
 
     mutable std::mutex mutex_;
     std::vector<Entry> entries_;
+    std::vector<ThreadInitializer> initializers_;
 };
 
 }

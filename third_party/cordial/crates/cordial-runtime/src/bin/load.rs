@@ -476,6 +476,8 @@ struct CordialPreloadApi {
     code_base: usize,
     code_size: usize,
     resolve_symbol: unsafe extern "C" fn(*const std::ffi::c_char) -> *mut std::ffi::c_void,
+    register_vulkan_overlay:
+        unsafe extern "C" fn(*const cordial_runtime::android::vulkan::OverlayCallbacks),
 }
 
 struct SyncLibrary(linker::Library);
@@ -526,6 +528,7 @@ fn preload_shared_object(path: &str, lib: linker::Library) -> Result<(), String>
         code_base,
         code_size,
         resolve_symbol: preload_resolve_symbol,
+        register_vulkan_overlay: cordial_runtime::android::vulkan::register_overlay,
     };
 
     let init_sym = c"cordial_preload_init";
