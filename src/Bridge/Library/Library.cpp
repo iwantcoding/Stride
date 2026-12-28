@@ -6,6 +6,7 @@ namespace Stride::Bridge::Library {
 
 void RegisterEnvironment(Execution::Environment& env);
 void RegisterFileSystem(Execution::Environment& env);
+void RegisterInstances(Execution::Environment& env);
 
 namespace {
 
@@ -21,6 +22,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     RegisterHttp(env);
     RegisterEnvironment(env);
     RegisterFileSystem(env);
+    RegisterInstances(env);
     RegisterEncoding(env);
     RegisterScripts(env);
     RegisterReflection(env);
