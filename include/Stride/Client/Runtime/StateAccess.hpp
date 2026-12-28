@@ -41,6 +41,10 @@ bool TryAcquireLuaState(std::uintptr_t scriptContext, void*& outLuaState);
 bool TryAcquireRuntimeState(std::uintptr_t libBase, RuntimeState& outState);
 bool TryGetThreadScriptContext(void* thread, std::uintptr_t& outScriptContext);
 bool EnableRequireBypass(std::uintptr_t scriptContext);
+bool TrySetRequireBypass(
+    std::uintptr_t scriptContext,
+    std::uint8_t value,
+    std::uint8_t* outPrevious = nullptr);
 std::optional<std::string_view> ReadString(
     std::uintptr_t address,
     std::size_t maxLength);

@@ -249,20 +249,14 @@ bool Environment::ApplyToThread(
     {
         Client::Runtime::Pop(thread, 1);
         Client::Runtime::PushValue(libBase, thread, Client::Runtime::kGlobalsIndex);
-        EnsureEnvironmentGlobal(libBase, thread, "_G", Client::Offsets::GlobalScriptState::GlobalTable);
-        EnsureEnvironmentGlobal(libBase, thread, "shared", Client::Offsets::GlobalScriptState::SharedTable);
-        Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
             libBase,
             thread,
             Client::Runtime::kRegistryIndex,
             kRobloxEnvironmentRegistryKey);
-        Client::Runtime::Pop(thread, 1);
     }
     else
     {
-        EnsureEnvironmentGlobal(libBase, thread, "_G", Client::Offsets::GlobalScriptState::GlobalTable);
-        EnsureEnvironmentGlobal(libBase, thread, "shared", Client::Offsets::GlobalScriptState::SharedTable);
         Client::Runtime::Pop(thread, 1);
     }
 

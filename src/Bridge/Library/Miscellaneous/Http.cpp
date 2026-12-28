@@ -642,7 +642,6 @@ void RegisterHttp(Execution::Environment& env)
     {
         throw std::logic_error("could not register the game:HttpGet namecall hook request");
     }
-
     env.RegisterFunction("request", &Request, &RequestContinuation);
     env.RegisterFunction("http_request", &Request, &RequestContinuation);
 }

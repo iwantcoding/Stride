@@ -258,8 +258,6 @@ void OnSchedulerStep(void* /*job*/, void* /*userData*/)
         return;
     }
 
-    Runtime::EnableRequireBypass(request.scriptContext);
-
     gPendingDispatch.submissionInProgress = true;
     Diagnostics::Debug("client: handing off to task.defer");
     const int resumeStatus = Runtime::ResumeThroughScriptContext(

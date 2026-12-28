@@ -436,7 +436,11 @@ void RestoreOriginalCallInfoClosure(void* thread, std::uintptr_t originalClosure
 extern "C" std::uintptr_t StrideResolveNamecallTarget(void* thread)
 {
     const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
-    if (libBase != 0)
+    if (libBase != 0 &&
+        Client::Runtime::IsExecutorThread(
+            libBase,
+            thread,
+            Execution::kExecutorEnvironmentRegistryKey))
     {
         const auto request = FindRequest(ReadNamecallMethod(thread));
         if (request.has_value())
@@ -473,7 +477,11 @@ extern "C" std::uintptr_t StrideResolveNamecallTarget(void* thread)
 extern "C" std::uintptr_t StrideResolveIndexTarget(void* thread)
 {
     const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
-    if (libBase != 0)
+    if (libBase != 0 &&
+        Client::Runtime::IsExecutorThread(
+            libBase,
+            thread,
+            Execution::kExecutorEnvironmentRegistryKey))
     {
         const auto request = FindRequest(ReadIndexKey(libBase, thread));
         if (request.has_value())

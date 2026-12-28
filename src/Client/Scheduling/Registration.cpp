@@ -76,6 +76,13 @@ std::uintptr_t HookedWaitingHybridScriptsStep(void* job, void* stats)
             auto* const slot = reinterpret_cast<std::uintptr_t*>(
                 gHookState.libBase + Offsets::Scheduler::WaitingHybridScriptsJobStepSlot);
             *slot = reinterpret_cast<std::uintptr_t>(origStep);
+            const auto pageSize = static_cast<std::uintptr_t>(::sysconf(_SC_PAGESIZE));
+            if (pageSize != 0)
+            {
+                const auto slotAddr = reinterpret_cast<std::uintptr_t>(slot);
+                const auto pageStart = slotAddr & ~(pageSize - 1);
+                ::mprotect(reinterpret_cast<void*>(pageStart), pageSize, PROT_READ);
+            }
             callbacks.swap(gHookState.callbacks);
             gLoggedLockMismatch.store(false, std::memory_order_release);
         }

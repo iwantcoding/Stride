@@ -1,6 +1,7 @@
 #include <Stride/Bridge/Library/Library.hpp>
 
 #include <Stride/Bridge/Compilation/Encoder.hpp>
+#include <Stride/Bridge/Execution/Environment.hpp>
 #include <Stride/Client/Offsets.hpp>
 #include <Stride/Client/Runtime/BuildProfile.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
@@ -509,12 +510,98 @@ int GetSenv(void* L)
     return ThrowScriptError(libBase, L, "getsenv: script is not running");
 }
 
+class RequireBypassGuard
+{
+public:
+    explicit RequireBypassGuard(std::uintptr_t scriptContext)
+        : scriptContext_(scriptContext)
+    {
+        if (scriptContext_ != 0 &&
+            Client::Runtime::TrySetRequireBypass(scriptContext_, 1, &previousValue_))
+        {
+            active_ = true;
+        }
+    }
+
+    ~RequireBypassGuard()
+    {
+        if (active_)
+        {
+            Client::Runtime::TrySetRequireBypass(scriptContext_, previousValue_);
+        }
+    }
+
+    RequireBypassGuard(const RequireBypassGuard&) = delete;
+    RequireBypassGuard& operator=(const RequireBypassGuard&) = delete;
+
+private:
+    std::uintptr_t scriptContext_ = 0;
+    std::uint8_t previousValue_ = 0;
+    bool active_ = false;
+};
+
+int RequireContinuation(void* L, int)
+{
+    return Client::Runtime::GetTop(L);
+}
+
+int RequireWrapper(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    const int argCount = Client::Runtime::GetTop(L);
+    if (argCount < 1)
+    {
+        return ThrowScriptError(libBase, L, "missing argument #1 to 'require'");
+    }
+
+    const int envType = Client::Runtime::GetField(
+        libBase,
+        L,
+        Client::Runtime::kRegistryIndex,
+        Execution::kRobloxEnvironmentRegistryKey);
+    if (envType != Client::Runtime::kTypeTable)
+    {
+        Client::Runtime::Pop(L, 1);
+        return ThrowScriptError(libBase, L, "require: Roblox environment unavailable");
+    }
+
+    const int fnType = Client::Runtime::GetField(libBase, L, -1, "require");
+    Client::Runtime::Remove(L, -2);
+    if (fnType != Client::Offsets::TValue::Function)
+    {
+        Client::Runtime::Pop(L, 1);
+        return ThrowScriptError(libBase, L, "require: original require function unavailable");
+    }
+
+    for (int i = 1; i <= argCount; ++i)
+    {
+        Client::Runtime::PushValue(libBase, L, i);
+    }
+    for (int i = 0; i < argCount; ++i)
+    {
+        Client::Runtime::Remove(L, 1);
+    }
+
+    std::uintptr_t scriptContext = 0;
+    Client::Runtime::TryGetThreadScriptContext(L, scriptContext);
+    RequireBypassGuard bypassGuard(scriptContext);
+
+    int resultCount = 0;
+    if (!Client::Runtime::CallStackClosureYieldable(libBase, L, argCount, resultCount))
+    {
+        return ThrowScriptError(libBase, L, "require: failed to invoke original require");
+    }
+
+    return resultCount;
+}
+
 }
 
 void RegisterScripts(Execution::Environment& env)
 {
     env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
     env.RegisterFunction("getsenv", &GetSenv);
+    env.RegisterFunction("require", &RequireWrapper, &RequireContinuation);
 }
 
 }

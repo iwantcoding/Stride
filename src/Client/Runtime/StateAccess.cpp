@@ -203,6 +203,14 @@ bool TryGetThreadScriptContext(void* thread, std::uintptr_t& outScriptContext)
 
 bool EnableRequireBypass(std::uintptr_t scriptContext)
 {
+    return TrySetRequireBypass(scriptContext, 1);
+}
+
+bool TrySetRequireBypass(
+    std::uintptr_t scriptContext,
+    std::uint8_t value,
+    std::uint8_t* outPrevious)
+{
     if (scriptContext < 0x10000)
     {
         return false;
@@ -210,11 +218,18 @@ bool EnableRequireBypass(std::uintptr_t scriptContext)
 
     auto* const bypass = reinterpret_cast<std::uint8_t*>(
         scriptContext + Offsets::ScriptContext::RequireBypass);
-    if (*bypass != 1)
+    if (outPrevious != nullptr)
     {
-        *bypass = 1;
+        *outPrevious = *bypass;
+    }
+
+    if (*bypass != value)
+    {
+        *bypass = value;
         Diagnostics::Debug(
-            "client: enabled ScriptContext::RequireBypass at ",
+            "client: set ScriptContext::RequireBypass=",
+            static_cast<unsigned int>(value),
+            " at ",
             Diagnostics::Hex(scriptContext + Offsets::ScriptContext::RequireBypass));
     }
 
