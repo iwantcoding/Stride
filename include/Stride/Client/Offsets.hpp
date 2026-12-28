@@ -113,7 +113,9 @@ namespace LuaPage {
 inline constexpr std::uintptr_t ListNext = 0x8;
 inline constexpr std::uintptr_t PageSize = 0x20;
 inline constexpr std::uintptr_t BlockSize = 0x24;
+inline constexpr std::uintptr_t FreeNext = 0x30;
 inline constexpr std::uintptr_t BusyBlocks = 0x34;
+inline constexpr std::uintptr_t DataExternal = 0x38;
 inline constexpr std::uintptr_t Data = 0x40;
 }
 

@@ -380,7 +380,7 @@ void Write(Level level, std::string_view message)
 {
     std::lock_guard<std::mutex> lock(WriteMutex());
     const std::string line = Join("[Stride][", Tag(level), "] ", message, '\n');
-    std::clog << line;
+    std::clog << line << std::flush;
     if (ShowTerminalStorage().load() ||
         access(SharedDebugEnabledFile().c_str(), F_OK) == 0)
     {

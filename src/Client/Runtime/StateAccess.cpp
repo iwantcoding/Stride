@@ -879,7 +879,12 @@ void PushBoolean(void* thread, bool value)
 
 void PushTable(void* thread, std::uintptr_t table)
 {
-    if (thread == nullptr || table < 0x10000)
+    PushGcObject(thread, table, Offsets::TValue::Table);
+}
+
+void PushGcObject(void* thread, std::uintptr_t object, std::int32_t valueType)
+{
+    if (thread == nullptr || object < 0x10000)
     {
         return;
     }
@@ -887,8 +892,9 @@ void PushTable(void* thread, std::uintptr_t table)
     auto* const topAddr = reinterpret_cast<std::uintptr_t*>(
         reinterpret_cast<std::uintptr_t>(thread) + Offsets::LuaState::Top);
     const std::uintptr_t slot = *topAddr;
-    *reinterpret_cast<std::uint64_t*>(slot) = table;
-    *reinterpret_cast<std::int32_t*>(slot + 12) = Offsets::TValue::Table;
+    *reinterpret_cast<std::uint64_t*>(slot) = object;
+    *reinterpret_cast<std::uint32_t*>(slot + 8) = 0;
+    *reinterpret_cast<std::int32_t*>(slot + 12) = valueType;
     *topAddr = slot + 16;
 }
 

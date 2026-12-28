@@ -581,6 +581,164 @@ int GetCallingScript(void* L)
     return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
 }
 
+int GetGc(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (L == nullptr)
+    {
+        return 0;
+    }
+
+    bool includeTables = false;
+    if (Client::Runtime::GetTop(L) >= 1)
+    {
+        std::int32_t argType = 0;
+        if (Client::Runtime::TryGetValueType(L, 1, argType) &&
+            argType != Client::Runtime::kTypeNil)
+        {
+            bool parsed = false;
+            if (!Client::Runtime::TryGetBoolean(L, 1, parsed))
+            {
+                return ThrowScriptError(
+                    libBase,
+                    L,
+                    "bad argument #1 to 'getgc' (boolean expected)");
+            }
+            includeTables = parsed;
+        }
+    }
+
+    const auto currentState = reinterpret_cast<std::uintptr_t>(L);
+    const auto currentGlobal = *reinterpret_cast<const std::uintptr_t*>(
+        currentState + Client::Offsets::LuaState::GlobalState);
+    if (!IsUserPointer(currentGlobal))
+    {
+        return ThrowScriptError(libBase, L, "getgc: invalid global state");
+    }
+
+    const auto currentWhite = *reinterpret_cast<const std::uint8_t*>(
+        currentGlobal + Client::Offsets::GlobalState::CurrentWhite);
+    const std::uint8_t otherWhite = static_cast<std::uint8_t>(currentWhite ^ 3U);
+
+    Diagnostics::Debug(
+        "getgc: enter L=",
+        Diagnostics::Hex(currentState),
+        " global=",
+        Diagnostics::Hex(currentGlobal),
+        " includeTables=",
+        includeTables ? "true" : "false",
+        " currentWhite=",
+        static_cast<int>(currentWhite));
+
+    struct GcEntry
+    {
+        std::uintptr_t object;
+        std::int32_t valueType;
+    };
+    std::vector<GcEntry> entries;
+
+    std::size_t pageCount = 0;
+    auto page = *reinterpret_cast<const std::uintptr_t*>(
+        currentGlobal + Client::Offsets::GlobalState::AllGcPages);
+    while (IsUserPointer(page))
+    {
+        ++pageCount;
+        const auto nextPage = *reinterpret_cast<const std::uintptr_t*>(
+            page + Client::Offsets::LuaPage::ListNext);
+        const auto pageSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::PageSize);
+        const auto blockSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BlockSize);
+        const auto busyBlocks = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BusyBlocks);
+        const auto freeNext = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::FreeNext);
+        const auto dataExternal = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::DataExternal);
+
+        if (busyBlocks > 0 &&
+            blockSize > 0 &&
+            pageSize > static_cast<std::int32_t>(Client::Offsets::LuaPage::Data))
+        {
+            std::uintptr_t data = page + Client::Offsets::LuaPage::Data;
+            if (dataExternal == 1)
+            {
+                data = *reinterpret_cast<const std::uintptr_t*>(data);
+            }
+
+            if (IsUserPointer(data))
+            {
+                const std::int32_t usableBytes =
+                    pageSize - static_cast<std::int32_t>(Client::Offsets::LuaPage::Data);
+                const std::int32_t blockCount = usableBytes / blockSize;
+                const std::uintptr_t end = data +
+                    static_cast<std::uintptr_t>(blockCount) * static_cast<std::uintptr_t>(blockSize);
+                const std::uintptr_t start = data +
+                    static_cast<std::uintptr_t>(
+                        static_cast<std::intptr_t>(freeNext) +
+                        static_cast<std::intptr_t>(blockSize));
+
+                if (start >= data && start < end)
+                {
+                    for (std::uintptr_t pos = start;
+                         pos < end;
+                         pos += static_cast<std::uintptr_t>(blockSize))
+                    {
+                        const auto tt = *reinterpret_cast<const std::uint8_t*>(
+                            pos + Client::Offsets::Closure::Tt);
+
+                        std::int32_t pushType = 0;
+                        if (tt == Client::Offsets::Closure::GcType)
+                        {
+                            pushType = Client::Offsets::TValue::Function;
+                        }
+                        else if (includeTables && tt == Client::Offsets::TValue::Table)
+                        {
+                            pushType = Client::Offsets::TValue::Table;
+                        }
+                        else if (includeTables && tt == Client::Offsets::TValue::Userdata)
+                        {
+                            pushType = Client::Offsets::TValue::Userdata;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+
+                        const auto marked = *reinterpret_cast<const std::uint8_t*>(
+                            pos + Client::Offsets::LuaState::Marked);
+                        if (((otherWhite & (marked ^ 3U)) & 3U) == 0U)
+                        {
+                            continue;
+                        }
+
+                        entries.push_back(GcEntry{pos, pushType});
+                    }
+                }
+            }
+        }
+
+        page = nextPage;
+    }
+
+    Diagnostics::Debug(
+        "getgc: collected entries=",
+        entries.size(),
+        " across pages=",
+        pageCount);
+
+    Client::Runtime::CreateTable(libBase, L, static_cast<int>(entries.size()), 0);
+
+    int arrayIndex = 1;
+    for (const auto& entry : entries)
+    {
+        Client::Runtime::PushGcObject(L, entry.object, entry.valueType);
+        Client::Runtime::RawSetI(libBase, L, -2, arrayIndex++);
+    }
+    Diagnostics::Debug("getgc: done count=", arrayIndex - 1);
+    return 1;
+}
+
 }
 
 void RegisterScripts(Execution::Environment& env)
@@ -588,6 +746,7 @@ void RegisterScripts(Execution::Environment& env)
     env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
     env.RegisterFunction("getsenv", &GetSenv);
     env.RegisterFunction("getcallingscript", &GetCallingScript);
+    env.RegisterFunction("getgc", &GetGc);
 }
 
 }

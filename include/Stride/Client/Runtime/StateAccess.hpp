@@ -119,6 +119,7 @@ void Pop(void* thread, int count);
 void PushNumber(void* thread, double value);
 void PushBoolean(void* thread, bool value);
 void PushTable(void* thread, std::uintptr_t table);
+void PushGcObject(void* thread, std::uintptr_t object, std::int32_t valueType);
 bool TryGetNumber(void* thread, int idx, double& outValue);
 bool TryGetBoolean(void* thread, int idx, bool& outValue);
 bool TryIsTableReadOnly(void* thread, int idx, bool& outReadOnly);
