@@ -65,55 +65,6 @@ Client::Functions::LuaCFunction GetTrampolineTarget(void* thread)
     return reinterpret_cast<Client::Functions::LuaCFunction>(target);
 }
 
-void EnsureEnvironmentGlobal(
-    std::uintptr_t libBase,
-    void* thread,
-    const char* key,
-    std::uintptr_t globalStateOffset)
-{
-    if (Client::Runtime::GetField(libBase, thread, -1, key) != Client::Runtime::kTypeNil)
-    {
-        Client::Runtime::Pop(thread, 1);
-        return;
-    }
-    Client::Runtime::Pop(thread, 1);
-
-    const auto state = reinterpret_cast<std::uintptr_t>(thread);
-    const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
-        state + Client::Offsets::LuaState::Userdata);
-    if (extraSpace >= kMinUserAddress)
-    {
-        const auto sharedState = *reinterpret_cast<const std::uintptr_t*>(
-            extraSpace + Client::Offsets::RobloxExtraSpace::SharedState);
-        if (sharedState >= kMinUserAddress)
-        {
-            const auto scriptGlobalState = *reinterpret_cast<const std::uintptr_t*>(
-                sharedState + Client::Offsets::ExtraSpaceSharedState::GlobalScriptState);
-            if (scriptGlobalState >= kMinUserAddress)
-            {
-                const auto pushWeakRef =
-                    Client::Functions::Resolve<Client::Functions::PushWeakObjectRefFn>(
-                        libBase,
-                        Client::Functions::Luau::PushWeakObjectRef);
-                pushWeakRef(
-                    reinterpret_cast<void*>(scriptGlobalState + globalStateOffset),
-                    thread);
-                std::int32_t pushedType = 0;
-                if (Client::Runtime::TryGetValueType(thread, -1, pushedType) &&
-                    pushedType != Client::Runtime::kTypeNil)
-                {
-                    Client::Runtime::SetField(libBase, thread, -2, key);
-                    return;
-                }
-                Client::Runtime::Pop(thread, 1);
-            }
-        }
-    }
-
-    Client::Runtime::CreateTable(libBase, thread, 0, 0);
-    Client::Runtime::SetField(libBase, thread, -2, key);
-}
-
 }
 
 extern "C" int StrideInvokeRegisteredCFunction(void* thread)
