@@ -3,13 +3,16 @@
 
 #include <UI/Icons/ImGuiFontAwesome6.h>
 #include <imgui.h>
+#include <Winux/Winux.h>
 
 #include <array>
 #include <cerrno>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
+#include <string_view>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <spawn.h>
@@ -243,7 +246,25 @@ void DrawOutputCard(EditorActions& actions, const std::string& output, ImVec2 si
     BeginPanel("##output-card", size, kCard, {10.0f, 10.0f}, true);
     Heading("Output", {12.0f, 16.0f});
     constexpr float clearWidth = 100.0f;
-    if (TextButton("##clear-output", "Clear output", {ImGui::GetWindowWidth() - clearWidth - 10.0f, 10.0f},
+    constexpr float copyWidth = 34.0f;
+    constexpr float buttonGap = 8.0f;
+    const float clearX = ImGui::GetWindowWidth() - clearWidth - 10.0f;
+    if (Surface("##copy-output", {clearX - buttonGap - copyWidth, 10.0f}, {copyWidth, 34.0f}))
+    {
+        if (!output.empty())
+        {
+            const std::span<const char> text{output.data(), output.size()};
+            const auto result = Winux::Get<Winux::System>().SetClipboardData(
+                "text/plain;charset=utf-8", std::as_bytes(text));
+            if (result.Failed())
+                ImGui::SetTooltip("%s", result.Message().c_str());
+        }
+    }
+    CenterText(ICON_FA_COPY, kMuted);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(output.empty() ? "Nothing to copy" : "Copy output");
+
+    if (TextButton("##clear-output", "Clear output", {clearX, 10.0f},
                    {clearWidth, 34.0f}))
         actions.clearOutput = true;
     ImGui::SetCursorPos({10.0f, 60.0f});
