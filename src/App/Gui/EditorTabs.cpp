@@ -180,7 +180,7 @@ void DrawScriptTabs()
 {
     const float width = ImGui::GetWindowWidth();
     ImGui::SetCursorPos({16.0f, 6.0f});
-    if (ImGui::BeginChild("##script-tab-list", {width - 58.0f, 38.0f}, ImGuiChildFlags_None,
+    if (ImGui::BeginChild("##script-tab-list", {width - 58.0f, 50.0f}, ImGuiChildFlags_None,
                           ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoBackground))
     {
         auto& tabs = Tabs();
@@ -191,27 +191,27 @@ void DrawScriptTabs()
             const ImVec2 tabStart = ImGui::GetCursorScreenPos();
             const std::string selectId = "##select-tab-" + tab.guid;
             const std::string closeId = "##close-tab-" + tab.guid;
-            ImGui::InvisibleButton(selectId.c_str(), {112.0f, 30.0f});
+            ImGui::InvisibleButton(selectId.c_str(), {112.0f, 34.0f});
             const bool selectPressed = ImGui::IsItemClicked();
             const bool selectHovered = ImGui::IsItemHovered();
             ImGui::SameLine(0.0f, 0.0f);
-            ImGui::InvisibleButton(closeId.c_str(), {24.0f, 30.0f});
+            ImGui::InvisibleButton(closeId.c_str(), {24.0f, 34.0f});
             const bool closePressed = ImGui::IsItemClicked();
             const bool hovered = selectHovered || ImGui::IsItemHovered();
-            const ImVec2 tabEnd{tabStart.x + 136.0f, tabStart.y + 30.0f};
+            const ImVec2 tabEnd{tabStart.x + 136.0f, tabStart.y + 34.0f};
             auto* draw = ImGui::GetWindowDrawList();
             draw->AddRectFilled(tabStart, tabEnd, Color(active ? kSelected : kButton), 8.0f);
             if (hovered)
                 draw->AddRectFilled(tabStart, tabEnd, IM_COL32(255, 255, 255, 12), 8.0f);
             draw->AddRect(tabStart, tabEnd, Color(active ? kAccent : kLine), 8.0f, 0, active ? 1.0f : 0.75f);
 
-            const ImVec2 labelMin{tabStart.x + 10.0f, tabStart.y + 6.0f};
-            const ImVec2 labelMax{tabStart.x + 103.0f, tabStart.y + 24.0f};
+            const ImVec2 labelMin{tabStart.x + 10.0f, tabStart.y + 8.0f};
+            const ImVec2 labelMax{tabStart.x + 103.0f, tabStart.y + 26.0f};
             draw->PushClipRect(labelMin, labelMax, true);
             draw->AddText(labelMin, Color(active ? kText : kMuted), tab.title.c_str());
             draw->PopClipRect();
             const ImVec2 closeSize = ImGui::CalcTextSize(ICON_FA_XMARK);
-            draw->AddText({tabEnd.x - 22.0f, tabStart.y + (30.0f - closeSize.y) * 0.5f},
+            draw->AddText({tabEnd.x - 22.0f, tabStart.y + (34.0f - closeSize.y) * 0.5f},
                           Color(hovered ? kText : kMuted), ICON_FA_XMARK);
 
             if (selectPressed)
@@ -226,7 +226,7 @@ void DrawScriptTabs()
     }
     ImGui::EndChild();
 
-    const bool addTabPressed = TabSurface("##add-script-tab", {width - 38.0f, 6.0f}, {32.0f, 30.0f});
+    const bool addTabPressed = TabSurface("##add-script-tab", {width - 38.0f, 6.0f}, {32.0f, 34.0f});
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};

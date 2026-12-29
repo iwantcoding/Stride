@@ -299,7 +299,7 @@ EditorActions DrawEditorPanel(bool canExecute, bool sessionRunning, const char* 
     {
         DrawScriptTabs();
         const float width = ImGui::GetWindowWidth() - 32.0f;
-        const float cardTop = 50.0f;
+        const float cardTop = 64.0f;
         const float usable = ImGui::GetWindowHeight() - cardTop - 28.0f;
         ImGui::SetCursorPos({16.0f, cardTop});
         DrawScriptCard(actions, output, canExecute, {width, usable * 0.63f});
