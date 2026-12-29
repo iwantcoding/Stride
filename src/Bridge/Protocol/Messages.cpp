@@ -45,7 +45,9 @@ std::string Serialize(const Message& message)
     };
     if (!message.token.empty()) value["token"] = message.token;
     if (!message.source.empty()) value["source"] = message.source;
-    return value.dump();
+
+    // luau sometimes has invalid output so we need to do this to not crash
+    return value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 bool Parse(std::string_view text, Message& message)
