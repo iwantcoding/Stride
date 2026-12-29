@@ -127,16 +127,18 @@ void Environment::PushFunction(
 void Environment::RegisterFunction(
     std::string name,
     Client::Functions::LuaCFunction fn,
-    FunctionAccess access)
+    FunctionAccess access,
+    bool isExecutorClosure)
 {
-    RegisterFunction(std::move(name), fn, nullptr, access);
+    RegisterFunction(std::move(name), fn, nullptr, access, isExecutorClosure);
 }
 
 void Environment::RegisterFunction(
     std::string name,
     Client::Functions::LuaCFunction fn,
     Client::Functions::LuaContinuation continuation,
-    FunctionAccess access)
+    FunctionAccess access,
+    bool isExecutorClosure)
 {
     if (name.empty() || fn == nullptr)
     {
@@ -151,6 +153,7 @@ void Environment::RegisterFunction(
             entry.fn = fn;
             entry.continuation = continuation;
             entry.access = access;
+            entry.isExecutorClosure = isExecutorClosure;
             return;
         }
     }
@@ -158,7 +161,8 @@ void Environment::RegisterFunction(
         .name = std::move(name),
         .fn = fn,
         .continuation = continuation,
-        .access = access});
+        .access = access,
+        .isExecutorClosure = isExecutorClosure});
 }
 
 void Environment::RegisterInitializer(ThreadInitializer initializer)
@@ -191,6 +195,7 @@ bool Environment::ApplyToThread(
 
     gLuaErrorAddress.store(libBase + Client::Functions::Luau::lua_error, std::memory_order_release);
 
+    std::uintptr_t robloxEnvTable = 0;
     const int robloxEnvironmentType = Client::Runtime::GetField(
         libBase,
         thread,
@@ -200,6 +205,13 @@ bool Environment::ApplyToThread(
     {
         Client::Runtime::Pop(thread, 1);
         Client::Runtime::PushValue(libBase, thread, Client::Runtime::kGlobalsIndex);
+        Client::Runtime::Luau::TValue robloxEnvValue{};
+        if (Client::Runtime::TryReadTValue(thread, -1, robloxEnvValue) &&
+            robloxEnvValue.tt == Client::Runtime::kTypeTable &&
+            robloxEnvValue.value >= kMinUserAddress)
+        {
+            robloxEnvTable = static_cast<std::uintptr_t>(robloxEnvValue.value);
+        }
         Client::Runtime::SetField(
             libBase,
             thread,
@@ -208,6 +220,14 @@ bool Environment::ApplyToThread(
     }
     else
     {
+        Client::Runtime::Luau::TValue robloxEnvValue{};
+        if (robloxEnvironmentType == Client::Runtime::kTypeTable &&
+            Client::Runtime::TryReadTValue(thread, -1, robloxEnvValue) &&
+            robloxEnvValue.tt == Client::Runtime::kTypeTable &&
+            robloxEnvValue.value >= kMinUserAddress)
+        {
+            robloxEnvTable = static_cast<std::uintptr_t>(robloxEnvValue.value);
+        }
         Client::Runtime::Pop(thread, 1);
     }
 
@@ -271,6 +291,19 @@ bool Environment::ApplyToThread(
             entry.name.c_str(),
             entry.continuation,
             1);
+        // need to point non-executor overrides at Roblox's global table without mutating it
+        if (!entry.isExecutorClosure && robloxEnvTable >= kMinUserAddress)
+        {
+            Client::Runtime::Luau::TValue closureValue{};
+            if (Client::Runtime::TryReadTValue(thread, -1, closureValue) &&
+                closureValue.tt == Client::Offsets::TValue::Function &&
+                closureValue.value >= kMinUserAddress)
+            {
+                auto* const closure = reinterpret_cast<Client::Runtime::Luau::Closure*>(
+                    static_cast<std::uintptr_t>(closureValue.value));
+                closure->env = robloxEnvTable;
+            }
+        }
         Client::Runtime::PushValue(libBase, thread, -1);
         Client::Runtime::SetField(
             libBase,

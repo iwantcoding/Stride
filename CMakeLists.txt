@@ -164,6 +164,7 @@ add_library(StridePreload SHARED
   src/Client/Runtime/StateAccess.cpp
   src/Client/Scheduling/Registration.cpp
   src/Client/Scheduling/Dispatch.cpp
+  src/Diagnostics/CrashHandler.cpp
   src/Diagnostics/Logger.cpp
 )
 target_compile_features(StridePreload PRIVATE cxx_std_20)

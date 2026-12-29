@@ -39,12 +39,14 @@ public:
     void RegisterFunction(
         std::string name,
         Client::Functions::LuaCFunction fn,
-        FunctionAccess access = FunctionAccess::Script);
+        FunctionAccess access = FunctionAccess::Script,
+        bool isExecutorClosure = true);
     void RegisterFunction(
         std::string name,
         Client::Functions::LuaCFunction fn,
         Client::Functions::LuaContinuation continuation,
-        FunctionAccess access = FunctionAccess::Script);
+        FunctionAccess access = FunctionAccess::Script,
+        bool isExecutorClosure = true);
     void RegisterInitializer(ThreadInitializer initializer);
     bool ApplyToThread(
         std::uintptr_t libBase,
@@ -58,6 +60,7 @@ private:
         Client::Functions::LuaCFunction fn = nullptr;
         Client::Functions::LuaContinuation continuation = nullptr;
         FunctionAccess access = FunctionAccess::Script;
+        bool isExecutorClosure = true;
     };
 
     mutable std::mutex mutex_;

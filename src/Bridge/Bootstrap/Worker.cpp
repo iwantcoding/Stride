@@ -96,8 +96,16 @@ void RunStartupWorker(StartupData data)
 
     auto environment = std::make_shared<Execution::Environment>();
     Library::RegisterAll(*environment, data.libBase);
-    environment->RegisterFunction("print", &CapturePrint);
-    environment->RegisterFunction("warn", &CaptureWarn);
+    environment->RegisterFunction(
+        "print",
+        &CapturePrint,
+        Execution::FunctionAccess::Script,
+        false);
+    environment->RegisterFunction(
+        "warn",
+        &CaptureWarn,
+        Execution::FunctionAccess::Script,
+        false);
 
     const auto profile = Client::Runtime::CreateBuildProfile(data.libBase);
     auto executor = std::make_unique<Execution::Executor>(
