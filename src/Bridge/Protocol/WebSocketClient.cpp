@@ -24,6 +24,7 @@ struct WebSocketClient::State
     std::unique_ptr<Winux::WebSocketClient> socket;
     mutable std::mutex mutex;
     std::queue<Message> requests;
+    std::queue<Message> runtimeEvents;
     std::string token;
     std::atomic<bool> connected{false};
 };
@@ -90,6 +91,12 @@ bool WebSocketClient::Start(
         {
             std::lock_guard lock(state_->mutex);
             state_->requests.push(std::move(message));
+            return;
+        }
+        if (message.type == MessageType::RuntimeEvent)
+        {
+            std::lock_guard lock(state_->mutex);
+            state_->runtimeEvents.push(std::move(message));
         }
     });
 
@@ -113,6 +120,17 @@ bool WebSocketClient::TryPopExecution(ExecutionRequest& request)
     request.id = message.id;
     request.chunkName = "@stride_websocket_" + std::to_string(message.id);
     request.source = std::move(message.source);
+    return true;
+}
+
+bool WebSocketClient::TryPopRuntimeEvent(Message& message)
+{
+    std::lock_guard lock(state_->mutex);
+    if (state_->runtimeEvents.empty())
+        return false;
+
+    message = std::move(state_->runtimeEvents.front());
+    state_->runtimeEvents.pop();
     return true;
 }
 

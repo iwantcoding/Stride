@@ -5,6 +5,7 @@
 #include <Stride/Bridge/Execution/Environment.hpp>
 #include <Stride/Bridge/Execution/Executor.hpp>
 #include <Stride/Bridge/Generated/InitBytecode.hpp>
+#include <Stride/Bridge/Lifecycle/TeleportHandler.hpp>
 #include <Stride/Bridge/Library/Library.hpp>
 #include <Stride/Bridge/Protocol/WebSocketClient.hpp>
 #include <Stride/Client/Runtime/BuildProfile.hpp>
@@ -13,7 +14,6 @@
 #include <Winux/Winux.h>
 
 #include <chrono>
-#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -100,38 +100,114 @@ void RunStartupWorker(StartupData data)
     environment->RegisterFunction("warn", &CaptureWarn);
 
     const auto profile = Client::Runtime::CreateBuildProfile(data.libBase);
-    const Execution::Executor executor(
+    auto executor = std::make_unique<Execution::Executor>(
         data.libBase,
         runtimeState.scriptContext,
         runtimeState.luaState,
         profile,
-        std::move(environment));
-    executor.ExecuteBytecode(
+        environment);
+    const auto runtimeStateChanged = [](const Client::Runtime::RuntimeState& left,
+                                        const Client::Runtime::RuntimeState& right) {
+        return left.dataModel != right.dataModel ||
+               left.scriptContext != right.scriptContext ||
+               left.luaState != right.luaState;
+    };
+    bool bRuntimeStatePending = false;
+    std::chrono::steady_clock::time_point tpInitDue{};
+    Lifecycle::SetTeleportCallback([&bRuntimeStatePending, &tpInitDue] {
+        bRuntimeStatePending = true;
+        tpInitDue = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    });
+    executor->ExecuteBytecode(
         1,
         "@stride_init",
         std::vector<char>(Generated::kInitBytecode.begin(), Generated::kInitBytecode.end()),
         Execution::FunctionAccess::Internal);
 
-    const char* address = std::getenv("STRIDE_BRIDGE_URL");
-    const char* token = std::getenv("STRIDE_BRIDGE_TOKEN");
-    if (address == nullptr || token == nullptr)
+    const auto addressValue = Winux::Get<Winux::Environment>().GetEnv(L"STRIDE_BRIDGE_URL");
+    const auto tokenValue = Winux::Get<Winux::Environment>().GetEnv(L"STRIDE_BRIDGE_TOKEN");
+    if (addressValue.Failed() || tokenValue.Failed())
     {
-        Diagnostics::Error("bridge: app WebSocket address or token is missing");
+        Diagnostics::Error(
+            "bridge: app WebSocket settings are unavailable: ",
+            addressValue.Failed() ? addressValue.Message() : tokenValue.Message());
+        return;
+    }
+
+    const auto address = String::ToUtf8(addressValue.Value());
+    const auto token = String::ToUtf8(tokenValue.Value());
+    if (address.Failed() || token.Failed())
+    {
+        Diagnostics::Error("bridge: app WebSocket settings are not valid UTF-8");
         return;
     }
 
     Winux::Core::Threading::BackgroundExecutor socketExecutor{2};
     Protocol::WebSocketClient client;
-    if (!client.Start(address, token, socketExecutor))
+    if (!client.Start(address.Value(), token.Value(), socketExecutor))
         return;
 
     for (;;)
     {
+        Protocol::Message runtimeEvent;
+        if (client.TryPopRuntimeEvent(runtimeEvent))
+        {
+            Lifecycle::OnTeleport(runtimeEvent);
+            continue;
+        }
+
+        if (!bRuntimeStatePending)
+        {
+            Client::Runtime::RuntimeState observedState{};
+            if (Client::Runtime::TryAcquireRuntimeState(data.libBase, observedState) &&
+                runtimeStateChanged(observedState, runtimeState))
+            {
+                bRuntimeStatePending = true;
+                tpInitDue = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+                Diagnostics::Info("teleport: runtime state changed; waiting before init");
+                continue;
+            }
+        }
+
+        if (bRuntimeStatePending)
+        {
+            if (std::chrono::steady_clock::now() < tpInitDue)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{20});
+                continue;
+            }
+
+            Client::Runtime::RuntimeState refreshedState{};
+            if (!Client::Runtime::TryAcquireRuntimeState(data.libBase, refreshedState) ||
+                !runtimeStateChanged(refreshedState, runtimeState))
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{20});
+                continue;
+            }
+
+            runtimeState = refreshedState;
+            executor = std::make_unique<Execution::Executor>(
+                data.libBase,
+                runtimeState.scriptContext,
+                runtimeState.luaState,
+                profile,
+                environment);
+            bRuntimeStatePending = false;
+            Diagnostics::Info("teleport: runtime state refreshed");
+            if (!executor->ExecuteBytecode(
+                    2,
+                    "@stride_init",
+                    std::vector<char>(Generated::kInitBytecode.begin(), Generated::kInitBytecode.end()),
+                    Execution::FunctionAccess::Internal))
+                Diagnostics::Error("teleport: failed to queue the init resource");
+            continue;
+        }
+
         ExecutionRequest request;
         if (client.TryPopExecution(request))
         {
             Diagnostics::Info("bridge: received execution request id=", request.id);
-            executor.Execute(request);
+            executor->Execute(request);
         }
         else
         {

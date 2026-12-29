@@ -24,6 +24,7 @@ public:
         const std::string& token,
         Winux::Core::Threading::BackgroundExecutor& executor);
     bool TryPopExecution(ExecutionRequest& request);
+    bool TryPopRuntimeEvent(Message& message);
     bool Connected() const noexcept;
     bool Send(const Message& message);
 

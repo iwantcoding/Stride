@@ -2,6 +2,8 @@
 
 #include <Stride/Bridge/Protocol/Messages.hpp>
 
+#include <StrideRuntime.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -24,6 +26,7 @@ public:
     std::string Address() const;
     std::string Token() const;
     bool SendExecute(std::uint64_t id, const std::string& source);
+    bool SendRuntimeEvent(const Stride::Runtime::RuntimeEvent& runtimeEvent);
     std::vector<Bridge::Protocol::Message> DrainMessages();
 
 private:

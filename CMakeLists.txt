@@ -135,6 +135,7 @@ add_library(StridePreload SHARED
   src/Bridge/Protocol/Messages.cpp
   src/Bridge/Protocol/WebSocketClient.cpp
   src/Bridge/Hooks/HookManager.cpp
+  src/Bridge/Lifecycle/TeleportHandler.cpp
   src/Bridge/Library/Library.cpp
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
@@ -191,6 +192,7 @@ add_executable(Stride
   src/App/Platform/VulkanRenderer.cpp
   src/App/Platform/VulkanWindow.cpp
   src/Bridge/Protocol/Messages.cpp
+  src/Diagnostics/Logger.cpp
   src/Deployment/Deployment.cpp
   src/Deployment/Download.cpp
   src/Deployment/Install.cpp

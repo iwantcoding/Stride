@@ -5,6 +5,7 @@
 
 #include <StrideRuntime.h>
 
+#include <functional>
 #include <string>
 
 namespace Stride::App {
@@ -23,6 +24,7 @@ public:
         const Deployment::InstalledVersion& installedVersion,
         const std::string& bridgeAddress,
         const std::string& bridgeToken,
+        std::function<void(const Stride::Runtime::RuntimeEvent&)> runtimeEventCallback,
         std::string& error);
     bool Poll(int& exitCode, std::string& error);
     void Stop();
@@ -30,6 +32,7 @@ public:
 
 private:
     Stride::Runtime::Handle* handle_ = nullptr;
+    std::function<void(const Stride::Runtime::RuntimeEvent&)> fnRuntimeEventCallback_;
 };
 
 }

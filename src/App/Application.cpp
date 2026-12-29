@@ -52,6 +52,10 @@ int RunApplication(
     std::uint64_t requestId = 1;
     std::uint64_t pendingRequestId = 0;
     int exitCode = 0;
+    const auto fnRuntimeEventCallback = [&bridge](const Stride::Runtime::RuntimeEvent& runtimeEvent) {
+        if (!bridge.SendRuntimeEvent(runtimeEvent))
+            std::cerr << "Could not forward runtime event to the bridge.\n";
+    };
 
     while (!window.ShouldClose())
     {
@@ -108,7 +112,13 @@ int RunApplication(
             else
             {
                 installedVersion = std::move(result).Value();
-                if (!session.Start(paths, *installedVersion, bridge.Address(), bridge.Token(), sessionError))
+                if (!session.Start(
+                        paths,
+                        *installedVersion,
+                        bridge.Address(),
+                        bridge.Token(),
+                        fnRuntimeEventCallback,
+                        sessionError))
                 {
                     status = "Roblox failed to start";
                 }
@@ -144,7 +154,13 @@ int RunApplication(
         {
             if (installedVersion)
             {
-                if (session.Start(paths, *installedVersion, bridge.Address(), bridge.Token(), sessionError))
+                if (session.Start(
+                        paths,
+                        *installedVersion,
+                        bridge.Address(),
+                        bridge.Token(),
+                        fnRuntimeEventCallback,
+                        sessionError))
                     status = "Roblox starting · waiting for bridge";
                 else
                     status = "Roblox failed to start";
