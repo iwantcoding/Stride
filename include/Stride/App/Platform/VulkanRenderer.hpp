@@ -18,7 +18,7 @@ public:
     VulkanRenderer& operator=(const VulkanRenderer&) = delete;
 
     bool Initialize(GLFWwindow* window);
-    std::uint64_t LoadAppIcon(const std::filesystem::path& path);
+    std::uint64_t LoadAppIcon(GLFWwindow* window, const std::filesystem::path& path);
     void Resize(GLFWwindow* window);
     void Render(GLFWwindow* window);
     void Shutdown();

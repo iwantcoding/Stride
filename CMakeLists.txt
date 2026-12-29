@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.14)
 
-project(Stride LANGUAGES CXX)
+set(APP_PRODUCT_NAME "Stride" CACHE STRING "Name of the built application") # if you do fork Stride, change this name to your actual's app name
+project("${APP_PRODUCT_NAME}" LANGUAGES CXX)
 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/UI"
      DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/resources")
@@ -220,7 +221,10 @@ add_custom_command(TARGET Stride POST_BUILD
   VERBATIM
 )
 add_dependencies(Stride StrideRuntimeBuild StridePreload)
-set_target_properties(Stride PROPERTIES BUILD_RPATH "$ORIGIN")
+set_target_properties(Stride PROPERTIES
+  OUTPUT_NAME "${APP_PRODUCT_NAME}"
+  BUILD_RPATH "$ORIGIN"
+)
 
 add_custom_command(TARGET Stride POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -230,4 +234,9 @@ add_custom_command(TARGET Stride POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different
           "${CMAKE_SOURCE_DIR}/release.json"
           "$<TARGET_FILE_DIR:Stride>/release.json"
+)
+
+file(GENERATE
+  OUTPUT "$<TARGET_FILE_DIR:Stride>/${APP_PRODUCT_NAME}.desktop"
+  CONTENT "[Desktop Entry]\nType=Application\nName=${APP_PRODUCT_NAME}\nExec=\"$<TARGET_FILE:Stride>\"\nPath=$<TARGET_FILE_DIR:Stride>\nIcon=$<TARGET_FILE_DIR:Stride>/resources/UI/Icons/AppIcon.png\nTerminal=false\nCategories=Utility;\n"
 )

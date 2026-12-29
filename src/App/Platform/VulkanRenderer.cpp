@@ -181,7 +181,10 @@ std::uint32_t FindMemoryType(
     return std::numeric_limits<std::uint32_t>::max();
 }
 
-std::uint64_t UploadAppIcon(VulkanState& state, const std::filesystem::path& path)
+std::uint64_t UploadAppIcon(
+    VulkanState& state,
+    GLFWwindow* nativeWindow,
+    const std::filesystem::path& path)
 {
     int width = 0, height = 0, channels = 0;
     stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
@@ -190,6 +193,12 @@ std::uint64_t UploadAppIcon(VulkanState& state, const std::filesystem::path& pat
         std::cerr << "Could not load Stride app icon: " << path << '\n';
         stbi_image_free(pixels);
         return 0;
+    }
+
+    if (nativeWindow != nullptr)
+    {
+        GLFWimage windowIcon{width, height, pixels};
+        glfwSetWindowIcon(nativeWindow, 1, &windowIcon);
     }
 
     const VkDeviceSize imageBytes = static_cast<VkDeviceSize>(width) *
@@ -510,11 +519,13 @@ bool VulkanRenderer::Initialize(GLFWwindow* window)
     return true;
 }
 
-std::uint64_t VulkanRenderer::LoadAppIcon(const std::filesystem::path& path)
+std::uint64_t VulkanRenderer::LoadAppIcon(
+    GLFWwindow* window,
+    const std::filesystem::path& path)
 {
     if (!state_->initialized)
         return 0;
-    return UploadAppIcon(state_->vulkan, path);
+    return UploadAppIcon(state_->vulkan, window, path);
 }
 
 void VulkanRenderer::Resize(GLFWwindow* window)

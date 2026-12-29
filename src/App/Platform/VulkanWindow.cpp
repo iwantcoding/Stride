@@ -76,7 +76,7 @@ bool VulkanWindow::Initialize()
 
 std::uint64_t VulkanWindow::LoadAppIcon(const std::filesystem::path& path)
 {
-    return state_->renderer.LoadAppIcon(path);
+    return state_->renderer.LoadAppIcon(state_->nativeWindow, path);
 }
 
 void VulkanWindow::Shutdown()
