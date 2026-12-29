@@ -1,0 +1,1514 @@
+{
+ "247c192ba243090e": {
+  "file": "247c192ba243090e.mp3",
+  "duration": 1.872,
+  "words": [
+   [
+    0.113,
+    "There"
+   ],
+   [
+    0.225,
+    "it"
+   ],
+   [
+    0.287,
+    "is"
+   ]
+  ],
+  "text": "There it is."
+ },
+ "9fa70b2dc0ba53f3": {
+  "file": "9fa70b2dc0ba53f3.mp3",
+  "duration": 6.744,
+  "words": [
+   [
+    0.1,
+    "This"
+   ],
+   [
+    0.237,
+    "whole"
+   ],
+   [
+    0.425,
+    "page"
+   ],
+   [
+    1.125,
+    "is"
+   ],
+   [
+    1.262,
+    "markdown"
+   ],
+   [
+    2.188,
+    "drawn"
+   ],
+   [
+    2.5,
+    "live"
+   ],
+   [
+    2.812,
+    "by"
+   ],
+   [
+    3.038,
+    "Dear"
+   ],
+   [
+    3.625,
+    "ImGui"
+   ],
+   [
+    4.675,
+    "no"
+   ],
+   [
+    4.925,
+    "browser"
+   ],
+   [
+    5.725,
+    "no"
+   ],
+   [
+    5.9,
+    "web"
+   ],
+   [
+    6.125,
+    "view"
+   ]
+  ],
+  "text": "This whole page is markdown, drawn live by Dear ImGui: no browser, no web view."
+ },
+ "2aad674b4a73385a": {
+  "file": "2aad674b4a73385a.mp3",
+  "duration": 2.568,
+  "words": [
+   [
+    0.087,
+    "Let"
+   ],
+   [
+    0.163,
+    "me"
+   ],
+   [
+    0.275,
+    "start"
+   ],
+   [
+    0.55,
+    "again"
+   ],
+   [
+    1.188,
+    "from"
+   ],
+   [
+    1.3,
+    "an"
+   ],
+   [
+    1.363,
+    "empty"
+   ],
+   [
+    1.625,
+    "page"
+   ]
+  ],
+  "text": "Let me start again, from an empty page."
+ },
+ "003ffb17168973fd": {
+  "file": "003ffb17168973fd.mp3",
+  "duration": 2.328,
+  "words": [
+   [
+    0.1,
+    "A"
+   ],
+   [
+    0.138,
+    "hash"
+   ],
+   [
+    0.5,
+    "sign"
+   ],
+   [
+    1.363,
+    "and"
+   ],
+   [
+    1.438,
+    "a"
+   ],
+   [
+    1.5,
+    "title"
+   ]
+  ],
+  "text": "A hash sign, and a title."
+ },
+ "9a2c2681f669070d": {
+  "file": "9a2c2681f669070d.mp3",
+  "duration": 4.512,
+  "words": [
+   [
+    0.1,
+    "Stars"
+   ],
+   [
+    0.45,
+    "for"
+   ],
+   [
+    0.6,
+    "italic"
+   ],
+   [
+    1.125,
+    "and"
+   ],
+   [
+    1.212,
+    "bold"
+   ],
+   [
+    2.0,
+    "two"
+   ],
+   [
+    2.288,
+    "tildes"
+   ],
+   [
+    2.837,
+    "to"
+   ],
+   [
+    2.925,
+    "strike"
+   ],
+   [
+    3.35,
+    "Pluto"
+   ],
+   [
+    3.825,
+    "out"
+   ]
+  ],
+  "text": "Stars for italic and bold, two tildes to strike Pluto out."
+ },
+ "75ccd575592aa45d": {
+  "file": "75ccd575592aa45d.mp3",
+  "duration": 3.792,
+  "words": [
+   [
+    0.1,
+    "There"
+   ],
+   [
+    0.188,
+    "is"
+   ],
+   [
+    0.287,
+    "no"
+   ],
+   [
+    0.512,
+    "preview"
+   ],
+   [
+    0.938,
+    "button"
+   ],
+   [
+    1.675,
+    "the"
+   ],
+   [
+    1.75,
+    "page"
+   ],
+   [
+    2.15,
+    "follows"
+   ],
+   [
+    2.725,
+    "every"
+   ],
+   [
+    3.013,
+    "key"
+   ]
+  ],
+  "text": "There is no preview button: the page follows every key."
+ },
+ "f751e4f400f6629e": {
+  "file": "f751e4f400f6629e.mp3",
+  "duration": 0.912,
+  "words": [
+   [
+    0.087,
+    "A"
+   ],
+   [
+    0.138,
+    "table"
+   ]
+  ],
+  "text": "A table?"
+ },
+ "c903642068176777": {
+  "file": "c903642068176777.mp3",
+  "duration": 1.872,
+  "words": [
+   [
+    0.1,
+    "Paste"
+   ],
+   [
+    0.375,
+    "it"
+   ]
+  ],
+  "text": "Paste it."
+ },
+ "b018a409e9446e9e": {
+  "file": "b018a409e9446e9e.mp3",
+  "duration": 3.576,
+  "words": [
+   [
+    0.1,
+    "The"
+   ],
+   [
+    0.175,
+    "colons"
+   ],
+   [
+    0.75,
+    "under"
+   ],
+   [
+    0.95,
+    "the"
+   ],
+   [
+    1.038,
+    "header"
+   ],
+   [
+    1.613,
+    "align"
+   ],
+   [
+    2.138,
+    "the"
+   ],
+   [
+    2.2,
+    "numbers"
+   ],
+   [
+    2.663,
+    "to"
+   ],
+   [
+    2.75,
+    "the"
+   ],
+   [
+    2.837,
+    "right"
+   ]
+  ],
+  "text": "The colons under the header align the numbers to the right."
+ },
+ "67e5ad8d45a125dd": {
+  "file": "67e5ad8d45a125dd.mp3",
+  "duration": 1.824,
+  "words": [
+   [
+    0.163,
+    "Formulas"
+   ],
+   [
+    0.588,
+    "are"
+   ],
+   [
+    0.775,
+    "LaTeX"
+   ]
+  ],
+  "text": "Formulas are LaTeX."
+ },
+ "14de0f8de50e695c": {
+  "file": "14de0f8de50e695c.mp3",
+  "duration": 5.568,
+  "words": [
+   [
+    0.1,
+    "Watch"
+   ],
+   [
+    0.35,
+    "Kepler's"
+   ],
+   [
+    0.738,
+    "law"
+   ],
+   [
+    1.587,
+    "it"
+   ],
+   [
+    1.675,
+    "becomes"
+   ],
+   [
+    2.0,
+    "a"
+   ],
+   [
+    2.05,
+    "formula"
+   ],
+   [
+    2.788,
+    "as"
+   ],
+   [
+    2.938,
+    "soon"
+   ],
+   [
+    3.325,
+    "as"
+   ],
+   [
+    3.413,
+    "its"
+   ],
+   [
+    3.562,
+    "second"
+   ],
+   [
+    4.0,
+    "dollar"
+   ],
+   [
+    4.3,
+    "sign"
+   ],
+   [
+    4.588,
+    "closes"
+   ],
+   [
+    5.013,
+    "it"
+   ]
+  ],
+  "text": "Watch Kepler's law: it becomes a formula as soon as its second dollar sign closes it."
+ },
+ "51a9f620f32ee229": {
+  "file": "51a9f620f32ee229.mp3",
+  "duration": 3.84,
+  "words": [
+   [
+    0.113,
+    "Between"
+   ],
+   [
+    0.438,
+    "double"
+   ],
+   [
+    0.738,
+    "dollars"
+   ],
+   [
+    1.575,
+    "a"
+   ],
+   [
+    1.625,
+    "formula"
+   ],
+   [
+    2.2,
+    "stands"
+   ],
+   [
+    2.688,
+    "on"
+   ],
+   [
+    2.788,
+    "its"
+   ],
+   [
+    2.913,
+    "own"
+   ],
+   [
+    3.087,
+    "line"
+   ]
+  ],
+  "text": "Between double dollars, a formula stands on its own line."
+ },
+ "855d4badae36ef6d": {
+  "file": "855d4badae36ef6d.mp3",
+  "duration": 3.192,
+  "words": [
+   [
+    0.1,
+    "And"
+   ],
+   [
+    0.237,
+    "code"
+   ],
+   [
+    0.812,
+    "gets"
+   ],
+   [
+    1.0,
+    "its"
+   ],
+   [
+    1.1,
+    "colors"
+   ],
+   [
+    1.45,
+    "from"
+   ],
+   [
+    1.562,
+    "a"
+   ],
+   [
+    1.65,
+    "real"
+   ],
+   [
+    2.1,
+    "code"
+   ],
+   [
+    2.413,
+    "editor"
+   ]
+  ],
+  "text": "And code gets its colors from a real code editor."
+ },
+ "4cea2899161c1945": {
+  "file": "4cea2899161c1945.mp3",
+  "duration": 2.232,
+  "words": [
+   [
+    0.075,
+    "A"
+   ],
+   [
+    0.125,
+    "Mermaid"
+   ],
+   [
+    0.562,
+    "block"
+   ],
+   [
+    1.113,
+    "is"
+   ],
+   [
+    1.212,
+    "a"
+   ],
+   [
+    1.25,
+    "diagram"
+   ]
+  ],
+  "text": "A Mermaid block is a diagram."
+ },
+ "17b33870b1aec882": {
+  "file": "17b33870b1aec882.mp3",
+  "duration": 6.12,
+  "words": [
+   [
+    0.1,
+    "Each"
+   ],
+   [
+    0.287,
+    "line"
+   ],
+   [
+    0.9,
+    "adds"
+   ],
+   [
+    1.175,
+    "a"
+   ],
+   [
+    1.212,
+    "node"
+   ],
+   [
+    2.188,
+    "or"
+   ],
+   [
+    2.337,
+    "an"
+   ],
+   [
+    2.487,
+    "arrow"
+   ],
+   [
+    3.45,
+    "and"
+   ],
+   [
+    3.513,
+    "the"
+   ],
+   [
+    3.6,
+    "diagram"
+   ],
+   [
+    4.575,
+    "lays"
+   ],
+   [
+    4.838,
+    "itself"
+   ],
+   [
+    5.325,
+    "out"
+   ],
+   [
+    5.463,
+    "again"
+   ]
+  ],
+  "text": "Each line adds a node, or an arrow, and the diagram lays itself out again."
+ },
+ "3e27a31d46088346": {
+  "file": "3e27a31d46088346.mp3",
+  "duration": 4.848,
+  "words": [
+   [
+    0.087,
+    "No"
+   ],
+   [
+    0.338,
+    "JavaScript"
+   ],
+   [
+    1.0,
+    "here"
+   ],
+   [
+    1.762,
+    "it"
+   ],
+   [
+    1.812,
+    "is"
+   ],
+   [
+    1.913,
+    "drawn"
+   ],
+   [
+    2.3,
+    "with"
+   ],
+   [
+    2.388,
+    "the"
+   ],
+   [
+    2.462,
+    "draw"
+   ],
+   [
+    2.763,
+    "list"
+   ],
+   [
+    3.212,
+    "of"
+   ],
+   [
+    3.325,
+    "Dear"
+   ],
+   [
+    3.85,
+    "ImGui"
+   ]
+  ],
+  "text": "No JavaScript here: it is drawn with the draw list of Dear ImGui."
+ },
+ "8242029c1c2382ca": {
+  "file": "8242029c1c2382ca.mp3",
+  "duration": 3.168,
+  "words": [
+   [
+    0.113,
+    "Here"
+   ],
+   [
+    0.675,
+    "is"
+   ],
+   [
+    0.787,
+    "the"
+   ],
+   [
+    0.863,
+    "whole"
+   ],
+   [
+    1.15,
+    "page"
+   ],
+   [
+    2.038,
+    "as"
+   ],
+   [
+    2.138,
+    "a"
+   ],
+   [
+    2.175,
+    "document"
+   ]
+  ],
+  "text": "Here is the whole page, as a document."
+ },
+ "e81eb789048b5acb": {
+  "file": "e81eb789048b5acb.mp3",
+  "duration": 5.064,
+  "words": [
+   [
+    0.087,
+    "On"
+   ],
+   [
+    0.188,
+    "the"
+   ],
+   [
+    0.275,
+    "left"
+   ],
+   [
+    0.95,
+    "its"
+   ],
+   [
+    1.075,
+    "table"
+   ],
+   [
+    1.375,
+    "of"
+   ],
+   [
+    1.45,
+    "contents"
+   ],
+   [
+    2.575,
+    "a"
+   ],
+   [
+    2.65,
+    "click"
+   ],
+   [
+    3.388,
+    "and"
+   ],
+   [
+    3.462,
+    "the"
+   ],
+   [
+    3.55,
+    "page"
+   ],
+   [
+    3.938,
+    "scrolls"
+   ],
+   [
+    4.362,
+    "there"
+   ]
+  ],
+  "text": "On the left, its table of contents: a click, and the page scrolls there."
+ },
+ "44f8482861c39d0d": {
+  "file": "44f8482861c39d0d.mp3",
+  "duration": 3.84,
+  "words": [
+   [
+    0.1,
+    "Control"
+   ],
+   [
+    0.475,
+    "F"
+   ],
+   [
+    0.6,
+    "searches"
+   ],
+   [
+    1.038,
+    "it"
+   ],
+   [
+    1.575,
+    "or"
+   ],
+   [
+    1.988,
+    "Command"
+   ],
+   [
+    2.612,
+    "F"
+   ],
+   [
+    2.85,
+    "on"
+   ],
+   [
+    2.95,
+    "a"
+   ],
+   [
+    2.987,
+    "Mac"
+   ]
+  ],
+  "text": "Control F searches it, or Command F on a Mac."
+ },
+ "1bf52a00e02b223e": {
+  "file": "1bf52a00e02b223e.mp3",
+  "duration": 1.872,
+  "words": [
+   [
+    0.087,
+    "Let"
+   ],
+   [
+    0.175,
+    "us"
+   ],
+   [
+    0.263,
+    "find"
+   ],
+   [
+    0.537,
+    "Mars"
+   ]
+  ],
+  "text": "Let us find Mars."
+ },
+ "285390ca3e8ba044": {
+  "file": "285390ca3e8ba044.mp3",
+  "duration": 1.872,
+  "words": [
+   [
+    0.087,
+    "Every"
+   ],
+   [
+    0.275,
+    "match"
+   ],
+   [
+    0.575,
+    "lights"
+   ],
+   [
+    0.863,
+    "up"
+   ]
+  ],
+  "text": "Every match lights up."
+ },
+ "33bf6056d86805c3": {
+  "file": "33bf6056d86805c3.mp3",
+  "duration": 5.88,
+  "words": [
+   [
+    0.113,
+    "The"
+   ],
+   [
+    0.163,
+    "table"
+   ],
+   [
+    0.463,
+    "of"
+   ],
+   [
+    0.537,
+    "contents"
+   ],
+   [
+    1.137,
+    "counts"
+   ],
+   [
+    1.525,
+    "them"
+   ],
+   [
+    2.112,
+    "the"
+   ],
+   [
+    2.2,
+    "scroll"
+   ],
+   [
+    2.6,
+    "bar"
+   ],
+   [
+    2.85,
+    "marks"
+   ],
+   [
+    3.25,
+    "them"
+   ],
+   [
+    3.913,
+    "and"
+   ],
+   [
+    4.188,
+    "Enter"
+   ],
+   [
+    4.463,
+    "jumps"
+   ],
+   [
+    4.838,
+    "to"
+   ],
+   [
+    4.938,
+    "the"
+   ],
+   [
+    5.037,
+    "next"
+   ],
+   [
+    5.3,
+    "one"
+   ]
+  ],
+  "text": "The table of contents counts them, the scroll bar marks them, and Enter jumps to the next one."
+ },
+ "0886dd0983792a65": {
+  "file": "0886dd0983792a65.mp3",
+  "duration": 8.64,
+  "words": [
+   [
+    0.1,
+    "Shift"
+   ],
+   [
+    0.6,
+    "Enter"
+   ],
+   [
+    1.163,
+    "goes"
+   ],
+   [
+    1.488,
+    "back"
+   ],
+   [
+    2.4,
+    "past"
+   ],
+   [
+    2.712,
+    "the"
+   ],
+   [
+    2.788,
+    "first"
+   ],
+   [
+    3.188,
+    "match"
+   ],
+   [
+    3.875,
+    "to"
+   ],
+   [
+    3.962,
+    "the"
+   ],
+   [
+    4.05,
+    "last"
+   ],
+   [
+    4.45,
+    "one"
+   ],
+   [
+    5.175,
+    "inside"
+   ],
+   [
+    5.625,
+    "a"
+   ],
+   [
+    5.675,
+    "folded"
+   ],
+   [
+    6.225,
+    "passage"
+   ],
+   [
+    6.875,
+    "which"
+   ],
+   [
+    7.075,
+    "opens"
+   ],
+   [
+    7.412,
+    "by"
+   ],
+   [
+    7.6,
+    "itself"
+   ]
+  ],
+  "text": "Shift Enter goes back, past the first match, to the last one: inside a folded passage, which opens by itself."
+ },
+ "c1dea4abc462f747": {
+  "file": "c1dea4abc462f747.mp3",
+  "duration": 2.208,
+  "words": [
+   [
+    0.1,
+    "Escape"
+   ],
+   [
+    0.875,
+    "and"
+   ],
+   [
+    0.938,
+    "the"
+   ],
+   [
+    1.0,
+    "search"
+   ],
+   [
+    1.35,
+    "is"
+   ],
+   [
+    1.475,
+    "gone"
+   ]
+  ],
+  "text": "Escape, and the search is gone."
+ },
+ "595d09cad326f413": {
+  "file": "595d09cad326f413.mp3",
+  "duration": 4.848,
+  "words": [
+   [
+    0.075,
+    "A"
+   ],
+   [
+    0.125,
+    "right"
+   ],
+   [
+    0.512,
+    "click"
+   ],
+   [
+    0.762,
+    "folds"
+   ],
+   [
+    1.512,
+    "every"
+   ],
+   [
+    1.837,
+    "section"
+   ],
+   [
+    2.85,
+    "the"
+   ],
+   [
+    2.95,
+    "page"
+   ],
+   [
+    3.3,
+    "becomes"
+   ],
+   [
+    3.663,
+    "its"
+   ],
+   [
+    3.812,
+    "own"
+   ],
+   [
+    4.0,
+    "outline"
+   ]
+  ],
+  "text": "A right click folds every section: the page becomes its own outline."
+ },
+ "24665b1d20a695af": {
+  "file": "24665b1d20a695af.mp3",
+  "duration": 3.432,
+  "words": [
+   [
+    0.1,
+    "Unfold"
+   ],
+   [
+    0.55,
+    "it"
+   ],
+   [
+    0.963,
+    "and"
+   ],
+   [
+    1.038,
+    "select"
+   ],
+   [
+    1.312,
+    "a"
+   ],
+   [
+    1.363,
+    "line"
+   ],
+   [
+    2.1,
+    "as"
+   ],
+   [
+    2.237,
+    "on"
+   ],
+   [
+    2.325,
+    "a"
+   ],
+   [
+    2.375,
+    "web"
+   ],
+   [
+    2.612,
+    "page"
+   ]
+  ],
+  "text": "Unfold it, and select a line, as on a web page."
+ },
+ "b12030fbb0b9d5fe": {
+  "file": "b12030fbb0b9d5fe.mp3",
+  "duration": 6.504,
+  "words": [
+   [
+    0.087,
+    "Copy"
+   ],
+   [
+    0.512,
+    "it"
+   ],
+   [
+    0.8,
+    "as"
+   ],
+   [
+    1.062,
+    "markdown"
+   ],
+   [
+    2.237,
+    "and"
+   ],
+   [
+    2.4,
+    "paste"
+   ],
+   [
+    2.737,
+    "it"
+   ],
+   [
+    2.788,
+    "at"
+   ],
+   [
+    2.862,
+    "the"
+   ],
+   [
+    2.95,
+    "end"
+   ],
+   [
+    3.138,
+    "of"
+   ],
+   [
+    3.188,
+    "the"
+   ],
+   [
+    3.25,
+    "source"
+   ],
+   [
+    4.138,
+    "the"
+   ],
+   [
+    4.263,
+    "formula"
+   ],
+   [
+    4.763,
+    "comes"
+   ],
+   [
+    5.037,
+    "back"
+   ],
+   [
+    5.325,
+    "as"
+   ],
+   [
+    5.438,
+    "LaTeX"
+   ]
+  ],
+  "text": "Copy it as markdown, and paste it at the end of the source: the formula comes back as LaTeX."
+ },
+ "410785dd5fa0ac8d": {
+  "file": "410785dd5fa0ac8d.mp3",
+  "duration": 4.896,
+  "words": [
+   [
+    0.1,
+    "On"
+   ],
+   [
+    0.2,
+    "a"
+   ],
+   [
+    0.25,
+    "phone"
+   ],
+   [
+    1.038,
+    "the"
+   ],
+   [
+    1.1,
+    "table"
+   ],
+   [
+    1.425,
+    "of"
+   ],
+   [
+    1.512,
+    "contents"
+   ],
+   [
+    2.112,
+    "folds"
+   ],
+   [
+    2.688,
+    "into"
+   ],
+   [
+    2.962,
+    "a"
+   ],
+   [
+    3.013,
+    "menu"
+   ],
+   [
+    3.612,
+    "above"
+   ],
+   [
+    3.938,
+    "the"
+   ],
+   [
+    4.0,
+    "page"
+   ]
+  ],
+  "text": "On a phone, the table of contents folds into a menu above the page."
+ },
+ "b932f9e5b63b86a0": {
+  "file": "b932f9e5b63b86a0.mp3",
+  "duration": 3.792,
+  "words": [
+   [
+    0.087,
+    "In"
+   ],
+   [
+    0.163,
+    "a"
+   ],
+   [
+    0.225,
+    "light"
+   ],
+   [
+    0.575,
+    "theme"
+   ],
+   [
+    1.5,
+    "the"
+   ],
+   [
+    1.575,
+    "diagram"
+   ],
+   [
+    2.438,
+    "and"
+   ],
+   [
+    2.487,
+    "the"
+   ],
+   [
+    2.575,
+    "code"
+   ],
+   [
+    2.888,
+    "follow"
+   ]
+  ],
+  "text": "In a light theme, the diagram and the code follow."
+ },
+ "a3b940414f9aad80": {
+  "file": "a3b940414f9aad80.mp3",
+  "duration": 5.352,
+  "words": [
+   [
+    0.087,
+    "In"
+   ],
+   [
+    0.175,
+    "your"
+   ],
+   [
+    0.263,
+    "program"
+   ],
+   [
+    1.275,
+    "it"
+   ],
+   [
+    1.337,
+    "is"
+   ],
+   [
+    1.475,
+    "one"
+   ],
+   [
+    1.812,
+    "function"
+   ],
+   [
+    2.263,
+    "call"
+   ],
+   [
+    2.962,
+    "the"
+   ],
+   [
+    3.062,
+    "code"
+   ],
+   [
+    3.325,
+    "is"
+   ],
+   [
+    3.425,
+    "below"
+   ],
+   [
+    4.45,
+    "under"
+   ],
+   [
+    4.625,
+    "Code"
+   ]
+  ],
+  "text": "In your program, it is one function call: the code is below, under Code."
+ },
+ "112b0193f1ea64ef": {
+  "file": "112b0193f1ea64ef.mp3",
+  "duration": 2.496,
+  "words": [
+   [
+    0.1,
+    "And"
+   ],
+   [
+    0.212,
+    "now"
+   ],
+   [
+    0.938,
+    "the"
+   ],
+   [
+    1.038,
+    "source"
+   ],
+   [
+    1.438,
+    "is"
+   ],
+   [
+    1.587,
+    "yours"
+   ]
+  ],
+  "text": "And now, the source is yours."
+ },
+ "fe6752570915f986": {
+  "file": "fe6752570915f986.mp3",
+  "duration": 3.912,
+  "words": [
+   [
+    0.1,
+    "Pluto"
+   ],
+   [
+    0.762,
+    "is"
+   ],
+   [
+    0.938,
+    "back"
+   ],
+   [
+    1.35,
+    "in"
+   ],
+   [
+    1.413,
+    "the"
+   ],
+   [
+    1.475,
+    "table"
+   ],
+   [
+    2.337,
+    "if"
+   ],
+   [
+    2.438,
+    "not"
+   ],
+   [
+    2.638,
+    "among"
+   ],
+   [
+    2.862,
+    "the"
+   ],
+   [
+    2.925,
+    "planets"
+   ]
+  ],
+  "text": "Pluto is back in the table, if not among the planets."
+ }
+}

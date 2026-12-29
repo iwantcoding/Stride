@@ -1,0 +1,1257 @@
+/* The page's colors: dark by default, light when the theme picked is (js/settings.js sets html.light) */
+:root {
+    --page-bg: #2d2d2d;          /* the header, and the canvas while it is empty */
+    --page-fg: #ffffff;
+    --panel-bg: #1e1e1e;         /* the gallery, the editor's toolbar, the inputs */
+    --bar-bg: #252526;           /* the gallery's bar */
+    --text: #ddd;
+    --text-strong: #fff;
+    --text-muted: #aaa;
+    --text-faint: #999;
+    --toolbar-text: #ccc;
+    --control-bg: #3a3a3a;       /* chips and small buttons */
+    --control-hover: #4a4a4a;
+    --control-border: #555;
+    --line: #444;
+    --accent: #73a6ff;
+    --chip-in-view: rgba(115, 166, 255, 0.55);
+    --category-title: #9cdcfe;
+    --link: #8cb4ff;
+    --card-bg: #292e3d;
+    --card-border: #40404d;
+    --card-hover-bg: #333b4f;
+    --card-hover-border: #999eb8;
+    --picture-bg: #2c2e44;
+    --fitted-bg: #14161a;
+    --no-picture: rgba(200, 200, 220, 0.6);
+    --banner-bg: rgba(40, 40, 40, 0.92);
+    --banner-fg: #f0f0f0;
+    --desktop-panel-bg: #262626;
+    --desktop-panel-fg: #e8e8e8;
+    --motto-title: #eee;
+    --motto-subtitle: #bbb;
+    color-scheme: dark;
+}
+html.light {
+    --page-bg: #ececec;
+    --page-fg: #1e1e1e;
+    --panel-bg: #ffffff;
+    --bar-bg: #f4f4f4;
+    --text: #2a2a2a;
+    --text-strong: #000;
+    --text-muted: #5f5f5f;
+    --text-faint: #777;
+    --toolbar-text: #333;
+    --control-bg: #e6e6e6;
+    --control-hover: #d8d8d8;
+    --control-border: #bdbdbd;
+    --line: #d0d0d0;
+    --accent: #2f6fdc;
+    --chip-in-view: rgba(47, 111, 220, 0.2);
+    --category-title: #1a62a8;
+    --link: #1a5fb4;
+    --card-bg: #ffffff;
+    --card-border: #d3d6de;
+    --card-hover-bg: #f1f4fa;
+    --card-hover-border: #8a93b0;
+    --picture-bg: #e4e6ee;
+    --fitted-bg: #eceef2;
+    --no-picture: rgba(80, 80, 100, 0.6);
+    --banner-bg: rgba(246, 246, 246, 0.95);
+    --banner-fg: #222;
+    --desktop-panel-bg: #f6f6f6;
+    --desktop-panel-fg: #222;
+    --motto-title: #1e1e1e;
+    --motto-subtitle: #555;
+    color-scheme: light;
+}
+
+/* Reset and basic styles */
+html, body {
+    height: 100%;
+    height: 100dvh;  /* the visible height: on a phone, Safari's toolbars would hide the bottom of 100% */
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+
+/* Header styles */
+#header {
+    height: 56px; /* Approximately 2 cm */
+    background-color: var(--page-bg);
+    color: var(--page-fg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+#header-left {
+    display: flex;
+    align-items: center;
+}
+
+.logo {
+    height: 40px; /* Adjust as needed */
+    margin-right: 15px;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.logo:hover {
+    transform: scale(1.05);
+}
+
+#header-right {
+    display: flex;
+    align-items: center;
+}
+#about-button {  /* the (i) next to the title: what the playground is (js/main.js) */
+    display: inline-block;
+    width: 1.5em;
+    height: 1.5em;
+    margin-left: 0.6em;
+    padding: 0;
+    vertical-align: middle;
+    font: italic 700 0.85em Georgia, serif;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--text-faint);
+    border-radius: 50%;
+    cursor: pointer;
+}
+.about-popup {
+    padding: 2px 2px 4px;
+    text-align: left;
+    font-family: system-ui, sans-serif;
+}
+.about-popup p {
+    margin: 6px 0 0;
+}
+.about-close {
+    float: right;
+    margin: -2px -2px 0 8px;
+    padding: 0 6px;
+    font-size: 1.2em;
+    line-height: 1.2;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--text-faint);
+    border-radius: 4px;
+    cursor: pointer;
+}
+#about-backdrop {  /* under the (i)'s note while it shows (js/main.js): a click beside the note closes it, and only that */
+    position: fixed;
+    inset: 0;
+    z-index: 9998;  /* under the note (tippy's 9999), over the page and the gallery */
+}
+.about-popup a {
+    color: #8cb4ff;  /* the note is a tooltip's box, dark in both page themes */
+}
+
+
+/* The gallery of demos: a button in the header, and an overlay under it (see js/examples.js) */
+#examples-menu {
+    margin-right: 10px;
+}
+#examples-button {
+    padding: 6px 14px;
+    font-size: 1em;
+    background-color: #4CAF50;  /* the accent of the Run button: the demos are the playground's door */
+    color: #fff;
+    border: 1px solid #45a049;
+    border-radius: 4px;
+    cursor: pointer;
+}
+#examples-button:hover {
+    background-color: #45a049;
+}
+#gallery {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    color: var(--text);
+    background-color: var(--panel-bg);
+    opacity: 0;
+    transform: translateY(1.5em);
+    transition: opacity 0.25s ease-out, transform 0.25s ease-out;  /* it fades in with a small slide */
+}
+#gallery.open {
+    opacity: 1;
+    transform: none;
+}
+#gallery[hidden] {
+    display: none;
+}
+#gallery-bar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 56px 8px 16px;  /* room at the right for the close button */
+    background-color: var(--bar-bg);
+    border-bottom: 1px solid var(--line);
+}
+#gallery-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.gallery-chip {
+    padding: 2px 10px;
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--text);
+    background-color: var(--control-bg);
+    border: 1px solid var(--control-border);
+    border-radius: 12px;
+    cursor: pointer;
+}
+.gallery-chip:hover {
+    background-color: var(--control-hover);
+}
+.gallery-chip.in-view {
+    color: var(--text-strong);
+    background-color: var(--chip-in-view);  /* the launcher's accent */
+    border-color: var(--accent);
+}
+#gallery-library, #gallery-search {
+    padding: 3px 8px;
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--text);
+    background-color: var(--panel-bg);
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+}
+#gallery-library {
+    margin-left: 10px;
+}
+@media (pointer: coarse) {  /* Safari on iOS zooms into a field under 16 px when it gets the focus, and stays zoomed */
+    #gallery-library, #gallery-search {
+        font-size: 16px;
+    }
+}
+#gallery-search {
+    width: 14em;
+}
+#gallery-search:focus {
+    outline: none;
+    border-color: var(--category-title);
+}
+#gallery-size {  /* the label on two lines, then "-" and "+"; a vertical separator from the library */
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 8px;
+    border-left: 1px solid var(--control-border);
+}
+#gallery-size-label {
+    margin-right: 2px;
+    font-size: 0.7em;
+    line-height: 1.1;
+    color: var(--text-muted);
+}
+#gallery-size button {
+    width: 2em;
+    height: 1.6em;
+    padding: 0;
+    font: inherit;
+    line-height: 1;
+    color: var(--text);
+    background-color: var(--control-bg);
+    border: 1px solid var(--control-border);
+    border-radius: 12px;
+    cursor: pointer;
+}
+#gallery-size button:hover:not(:disabled) {
+    background-color: var(--control-hover);
+}
+#gallery-size button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+#gallery-clear {
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--text);
+    background-color: var(--control-bg);
+    border: 1px solid var(--control-border);
+    border-radius: 12px;
+    cursor: pointer;
+}
+#gallery-clear:hover {
+    background-color: var(--control-hover);
+}
+#gallery-close {
+    position: absolute;
+    top: 8px;
+    right: 16px;
+    padding: 0 10px;
+    font-size: 1.4em;
+    line-height: 1.2;
+    color: var(--text);
+    background: none;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    cursor: pointer;
+}
+#gallery-close:hover {
+    background-color: var(--control-bg);
+}
+#gallery-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 16px 24px;
+}
+#gallery [hidden] {
+    display: none;  /* the search hides cards: their display rule must not win over the attribute */
+}
+#gallery-no-match {
+    padding: 10px 0;
+    color: var(--text-faint);
+}
+.gallery-category-title {
+    margin: 14px 0 2px;
+    font-size: 1.45em;
+    font-weight: normal;
+    color: var(--category-title);
+}
+.gallery-category-about {
+    font-size: 0.9em;
+    color: var(--text-faint);
+}
+.gallery-grid {
+    display: grid;
+    /* The cards fill the width; --card-width comes from the size slider (js/examples.js), never wider than the screen */
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--card-width, 15em), 100%), 1fr));
+    gap: 16px;
+    margin: 10px 0 16px;
+}
+.gallery-card {
+    container-type: inline-size;  /* its texts follow its width (cqi): smaller thumbnails, smaller texts */
+    overflow: hidden;
+    background-color: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.gallery-card:hover, .gallery-card:focus {
+    background-color: var(--card-hover-bg);
+    border-color: var(--card-hover-border);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+    transform: translateY(-2px);
+    outline: none;
+}
+.gallery-card.current {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* The cards in view are dealt when the gallery opens: each one slides from below with a spin that settles, 50 ms
+   after the previous one (js/examples.js sets --rank and --spin) */
+@keyframes gallery-deal {
+    from {
+        opacity: 0;
+        transform: translateY(60vh) rotate(var(--spin, 0deg));
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+.gallery-card.dealt {
+    animation: gallery-deal 0.35s ease-out both;
+    animation-delay: calc(var(--rank, 0) * 50ms);
+}
+@media (prefers-reduced-motion: reduce) {
+    #gallery {
+        transition: none;
+    }
+    .gallery-card.dealt {
+        animation: none;
+    }
+}
+.gallery-picture {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background-color: var(--picture-bg);
+}
+.gallery-picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: left top;  /* cropped, it keeps its top-left corner: the pictures are laid out from there */
+}
+.gallery-fitted {  /* a shape far from the card's: the whole picture, centered on a dark background */
+    background-color: var(--fitted-bg);
+}
+.gallery-fitted img {
+    object-fit: contain;
+    object-position: center;
+}
+.gallery-no-picture::before {
+    content: '</>';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: monospace;
+    color: var(--no-picture);
+}
+.gallery-tags {  /* at the bottom right; on a narrow card, the badges go on two lines (not their words) */
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: flex-end;
+    gap: 4px;
+}
+.gallery-tag {
+    white-space: nowrap;
+    padding: 1px 7px;
+    font-size: clamp(0.6em, 5cqi, 0.75em);
+    color: #f0f5ff;
+    border-radius: 10px;
+}
+.gallery-tag.python {
+    background-color: rgba(48, 105, 152, 0.92);
+}
+.gallery-tag.cpp {
+    background-color: rgba(96, 72, 160, 0.92);
+}
+.gallery-tag.browser {
+    background-color: rgba(190, 105, 30, 0.92);
+}
+.gallery-tag.unavailable {
+    background-color: rgba(110, 110, 120, 0.92);
+}
+.gallery-tag.desktop {
+    background-color: rgba(40, 130, 120, 0.92);
+}
+/* An example this browser cannot run ("needs" in examples.json): greyed, not clickable, its tooltip says why */
+.gallery-card.unavailable {
+    opacity: 0.55;
+    cursor: default;
+}
+.gallery-card.unavailable:hover, .gallery-card.unavailable:focus {
+    background-color: var(--card-bg);
+    border-color: var(--card-border);
+    box-shadow: none;
+    transform: none;
+}
+.gallery-title {
+    padding: 8px 10px 0;
+    font-size: clamp(0.75em, 7cqi, 1.05em);  /* 7% of the card's width: 1.05em on a card of the default width */
+    color: var(--text-strong);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.gallery-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 2px 10px 10px;  /* a margin, not a padding: a clamped box paints its third line in its padding */
+    font-size: clamp(0.7em, 6cqi, 0.9em);
+    color: var(--text-muted);
+}
+
+/* Run Button styles */
+#run-button {
+    padding: 3px 10px;
+    font-size: 0.8rem;
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+#run-button:hover {
+    background-color: #45a049;
+}
+
+#run-button:disabled,
+#run-button:disabled:hover {
+    background-color: #888;
+    cursor: not-allowed;
+    animation: none;
+}
+
+@keyframes run-button-pulse {
+    0%, 100% { background-color: #4CAF50; }
+    50% { background-color: #81D4FA; }
+}
+
+#run-button.needs-run {
+    animation: run-button-pulse 1.5s ease-in-out infinite;
+}
+
+/* The header, then the main container in the height left (the header is taller on a phone) */
+body {
+    display: flex;
+    flex-direction: column;
+}
+#main-container {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+}
+
+/* Split container */
+#editor-and-canvas-container
+{
+    display: flex;
+    height: 100%;
+    width: 100%;
+    flex-grow: 1;
+}
+
+#editor-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+}
+
+/* Editor toolbar */
+#editor-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding: 0 8px;
+    background-color: var(--panel-bg);
+    color: var(--toolbar-text);
+    font-family: system-ui, sans-serif;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--line);
+}
+
+#editor-label {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+#editor-label.cut {  /* its title does not fit: a tap shows it whole (js/main.js) */
+    cursor: pointer;
+}
+#editor-label-toast {  /* the whole title, for a moment, under the toolbar */
+    position: fixed;
+    max-width: calc(100vw - 32px);
+    padding: 6px 12px;
+    font-size: 0.9rem;
+    color: #fff;
+    background-color: rgba(30, 30, 30, 0.92);
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    z-index: 30;
+    transition: opacity 0.4s;
+}
+#editor-label-toast.fading {
+    opacity: 0;
+}
+#editor-label.two-lines {  /* too long for one line (js/main.js, fitEditorLabel) */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    font-size: 0.85em;
+    line-height: 1.15;
+}
+
+#editor-modified {
+    display: inline-block;
+    width: 1em;
+    text-align: center;
+    color: var(--toolbar-text);
+    visibility: hidden;
+}
+
+#editor-modified.visible {
+    visibility: visible;
+}
+
+#editor-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#run-shortcut {
+    color: var(--text-faint);
+    font-size: 0.75rem;
+}
+
+/* The pane switch of a phone: Demo | Code (shown by the phone media query below; js/main.js) */
+#pane-switch {
+    display: none;
+    margin-right: 10px;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+#pane-switch button {
+    padding: 5px 14px;
+    font: inherit;
+    color: var(--toolbar-text);
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+#pane-switch button.active {
+    color: #fff;
+    background-color: #4a6fa5;
+}
+
+/* The theme switch (js/settings.js): a moon, a sun, and "..." for all the themes; the look of the pane switch */
+.theme-switch {
+    display: inline-flex;
+    margin-right: 12px;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    overflow: hidden;
+    vertical-align: middle;
+}
+.theme-switch button {
+    display: flex;
+    align-items: center;
+    padding: 4px 9px;
+    font: inherit;
+    font-weight: 700;
+    color: var(--toolbar-text);
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+.theme-switch button + button {
+    border-left: 1px solid var(--control-border);
+}
+.theme-switch button:hover {
+    background-color: var(--control-hover);
+}
+.theme-switch button.active {
+    color: #fff;
+    background-color: #4a6fa5;
+}
+.theme-switch svg {
+    fill: currentColor;
+    stroke: currentColor;
+}
+.theme-switch button[data-theme="dark"] svg {
+    stroke: none;
+}
+/* The menu of all the themes: a swatch (the window, a button, the accent, the text) and the name */
+.theme-menu {
+    display: flex;
+    flex-direction: column;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 2px 0;
+}
+.theme-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    color: inherit;  /* in a tooltip's box (dark) */
+    background: none;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.theme-menu-item:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+.theme-menu-item.active {
+    font-weight: 700;
+    background-color: rgba(115, 166, 255, 0.35);
+}
+.theme-swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 5px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 4px;
+}
+.theme-swatch i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+}
+/* On a phone: a button beside the (i), and the switch in its bubble (js/settings.js) */
+#theme-button {
+    display: none;
+    width: 1.5em;
+    height: 1.5em;
+    margin-left: 0.4em;
+    padding: 0;
+    vertical-align: middle;
+    font-size: 0.85em;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--text-faint);
+    border-radius: 50%;
+    cursor: pointer;
+}
+#theme-button svg {
+    display: block;
+    margin: auto;
+}
+.theme-bubble .theme-switch {  /* the bubble is a tooltip's box, dark in both page themes */
+    --control-border: #666;
+    --control-hover: #4a4a4a;
+    --toolbar-text: #ddd;
+}
+
+/* The font size buttons (js/settings.js), and the value for a moment under them */
+.font-size {
+    position: relative;
+    display: inline-flex;
+    gap: 2px;
+    margin-right: 12px;
+    vertical-align: middle;
+}
+.font-size button {
+    padding: 3px 7px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--toolbar-text);
+    background-color: var(--control-bg);
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    cursor: pointer;
+}
+.font-size button:hover:not(:disabled) {
+    background-color: var(--control-hover);
+}
+.font-size button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.font-size-toast {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px 8px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    color: #fff;
+    background-color: rgba(30, 30, 30, 0.9);
+    border-radius: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    z-index: 20;
+}
+.font-size-toast.visible {
+    opacity: 1;
+}
+.font-size.in-toolbar {
+    display: none;
+}
+
+/* The code folds into a slim rail at the left, and unfolds from it (js/main.js) */
+#code-fold svg, #code-rail svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#code-fold {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: -4px;
+    padding: 0;
+    color: var(--text-faint);
+    background: none;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+#code-fold:hover {
+    color: var(--text-strong);
+    background-color: var(--control-bg);
+}
+#code-rail {
+    display: none;
+}
+.code-hidden #code-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    padding: 7px 0 0;
+    color: var(--toolbar-text);
+    background-color: var(--panel-bg);
+    border: none;
+    border-right: 1px solid var(--line);
+    font-family: system-ui, sans-serif;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+.code-hidden #code-rail:hover {
+    color: var(--text-strong);
+    background-color: var(--control-hover);
+}
+#code-rail-label {
+    writing-mode: vertical-rl;
+    letter-spacing: 0.08em;
+}
+.code-hidden #editor-toolbar,
+.code-hidden #editor,
+.code-hidden .gutter {
+    display: none;
+}
+/* Over the widths that Split.js sets inline: it gives them back when the code unfolds */
+.code-hidden #editor-container {
+    width: 28px !important;
+}
+.code-hidden #canvas-container {
+    width: calc(100% - 28px) !important;
+}
+.code-folding #editor-container,
+.code-folding #canvas-container {
+    transition: width 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    .code-folding #editor-container,
+    .code-folding #canvas-container {
+        transition: none;
+    }
+}
+
+#editor {
+    flex-grow: 1;
+    overflow: auto;
+}
+
+/* The error window: an overlay across the bottom of the page (the editor column is too narrow for a traceback) */
+#error-output {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background-color: #f8d7da; /* Light red background */
+    color: #721c24; /* Dark red text */
+    border-top: 1px solid #f5c6cb;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.3);
+    padding: 10px 28px 10px 14px; /* room for the close button */
+    font-family: Consolas, monospace;
+    font-size: 0.95em;
+    line-height: 1.45;
+    max-height: 45vh; /* a traceback at a glance; the demo keeps the rest */
+    overflow-y: auto;
+}
+#error-output pre {
+    margin: 0;
+    white-space: pre-wrap; /* long lines wrap (a pre does not, by default) */
+    word-break: break-word;
+    /* Remove the display property to let the .hidden class control visibility */
+    /* display: none; */
+    white-space: pre-wrap; /* Preserve formatting */
+    position: relative;
+}
+
+/* Close button for error output */
+#close-error {
+    position: absolute;
+    top: 5px;
+    right: 10px;
+    background: none;
+    border: none;
+    font-size: 1.2em;
+    color: #721c24;
+    cursor: pointer;
+}
+
+#close-error:hover {
+    color: #491217;
+}
+
+/* Utility class to hide elements */
+.hidden {
+    display: none;
+}
+
+/* Loading Banner Styles
+   Anchored over the canvas region only (non-blocking, editor stays usable). */
+#loading-banner {
+    position: absolute;
+    inset: 0;
+    background-color: var(--banner-bg);
+    color: var(--banner-fg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 10;
+    font-family: system-ui, sans-serif;
+}
+
+#loading-banner.hidden {
+    display: none;
+}
+
+#loading-banner h3 {
+    margin: 0 0 4px 0;
+    font-weight: 500;
+    font-size: 1.1rem;
+}
+
+#loading-banner .loading-subtitle {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--toolbar-text);
+    text-align: center;
+}
+
+#progress-container {
+    width: min(360px, 80%);
+    background-color: var(--control-border);
+    border-radius: 5px;
+    margin: 12px 0;
+}
+
+#progress-bar {
+    width: 0%;
+    height: 12px;
+    background-color: #4CAF50;
+    border-radius: 5px;
+    transition: width 0.3s;
+}
+
+#progress-text {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text);
+}
+
+#loading-banner .loading-hint {
+    margin-top: 16px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+#loading-video {
+    width: min(640px, 80%);
+    max-height: 50vh;
+    object-fit: contain;
+    margin-top: 18px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #000;
+    display: block;
+}
+
+#loading-banner .loading-tip {
+    margin: 10px 0 0 0;
+    font-size: 0.8rem;
+    color: var(--toolbar-text);
+    text-align: center;
+    min-height: 1.2em;
+    transition: opacity 0.3s;
+}
+
+/* Canvas Styles */
+#canvas-container {
+    position: relative;
+    height: 100%;
+    width: 100%;
+    background-color: var(--page-bg);  /* what shows while the canvas is empty, between two demos (not the page's white) */
+}
+
+/* The hint on a demo meant to be hacked, over the canvas, shown once (js/examples.js) */
+/* "Try it": a hint toward the code, with an arrow (js/examples.js, showHackHint) */
+#hack-hint {
+    position: absolute;
+    max-width: calc(100% - 16px);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background-color: rgba(76, 175, 80, 0.95);
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    font-size: 0.9rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    z-index: 6;
+    transition: opacity 0.6s;
+}
+#hack-hint::before {  /* the arrow: a triangle of the hint's color */
+    content: '';
+    position: absolute;
+    border: 9px solid transparent;
+}
+#hack-hint.toward-editor {  /* at the left of the canvas, pointing left, to the editor */
+    left: 16px;
+    top: 30%;
+    white-space: nowrap;
+    animation: hack-hint-nudge-left 1.2s ease-in-out 3;
+}
+#hack-hint.toward-editor::before {
+    left: -17px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-right-color: rgba(76, 175, 80, 0.95);
+}
+#hack-hint.toward-code-button {  /* at the top of the canvas, pointing up, to the "Code" button */
+    top: 14px;
+    animation: hack-hint-nudge-up 1.2s ease-in-out 3;
+}
+#hack-hint.toward-code-button::before {
+    top: -17px;
+    left: calc(var(--arrow-x, 30px) - 9px);
+    border-bottom-color: rgba(76, 175, 80, 0.95);
+}
+@keyframes hack-hint-nudge-left {
+    50% { transform: translateX(-6px); }
+}
+@keyframes hack-hint-nudge-up {
+    50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #hack-hint {
+        animation: none;
+    }
+}
+#hack-hint.fading {
+    opacity: 0;
+}
+
+/* A desktop-only demo, over the canvas: its picture, the notice, its variants (js/main.js) */
+#desktop-panel {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 20px;
+    background-color: var(--desktop-panel-bg);
+    color: var(--desktop-panel-fg);
+    font-family: system-ui, sans-serif;
+    z-index: 5;
+}
+#desktop-panel[hidden] {
+    display: none;
+}
+#desktop-panel-picture {
+    max-width: min(640px, 100%);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+#desktop-panel p {
+    margin: 0;
+    max-width: 40em;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    text-align: center;
+}
+#desktop-panel code {
+    color: var(--text-strong);
+}
+#desktop-panel a {
+    color: var(--link);
+}
+#desktop-panel-variants {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+#desktop-panel-variants .gallery-chip.current {
+    background-color: #3b5a8a;
+    border-color: var(--accent);
+}
+
+#canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Optional: Style for gutter */
+.gutter {
+    background-color: #eee;
+    background-repeat: no-repeat;
+    background-position: 50%;
+}
+.gutter.gutter-horizontal {
+    cursor: col-resize;
+    width: 8px;
+}
+
+/* A phone (a narrow screen): a one-line header, and one pane at a time, Demo or Code, under the toolbar line.
+   The switch is in the toolbar; the fold, the rail and the splitter's gutter are the desktop's (js/main.js, setPane) */
+@media (max-width: 768px) {
+    #header {
+        height: 48px;
+        padding: 0 10px;
+    }
+    #header-left > a:first-child, .motto-subtitle, #run-shortcut,  /* the ImGui logo, the motto, the keyboard shortcut */
+    .motto-title-long, .examples-count {  /* "Playground" and "Demos": one line each */
+        display: none;
+    }
+    .logo {
+        height: 32px;
+        margin-right: 8px;
+    }
+    #motto {
+        margin-left: 0.25rem;
+    }
+    .motto-title {
+        font-size: 0.9rem;
+    }
+    #examples-menu {
+        margin-right: 0;
+    }
+    #gallery-bar {
+        padding: 8px 10px;
+    }
+    #gallery-chips {  /* one row that scrolls sideways, as the category strips of mobile apps (js/examples.js centers the chip in view) */
+        flex: 0 0 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    #gallery-chips::-webkit-scrollbar {
+        display: none;
+    }
+    .gallery-chip {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+    /* The hint that the row scrolls: a fade and a chevron at the end that has more (js/examples.js sets the classes) */
+    #gallery-bar::before, #gallery-bar::after {
+        position: absolute;
+        top: 8px;
+        width: 2.5em;
+        height: calc(0.85em * 1.3 + 6px);  /* the row of chips */
+        display: none;
+        align-items: center;
+        font-size: 1.3em;
+        color: var(--text-strong);
+        pointer-events: none;
+    }
+    #gallery-bar::before {
+        content: '\2039';  /* a single left chevron */
+        left: 10px;
+        justify-content: flex-start;
+        background: linear-gradient(to right, var(--bar-bg) 40%, transparent);
+    }
+    #gallery-bar::after {
+        content: '\203A';  /* a single right chevron */
+        right: 10px;
+        justify-content: flex-end;
+        background: linear-gradient(to left, var(--bar-bg) 40%, transparent);
+    }
+    #gallery-bar.chips-more-left::before, #gallery-bar.chips-more-right::after {
+        display: flex;
+    }
+    #gallery-close {  /* at the end of the second row, no longer over the chips */
+        position: static;
+        margin-left: auto;
+        padding: 0 8px;
+    }
+    #gallery-library {  /* narrow: the thumbnails' size fits beside it */
+        max-width: 6.5em;
+        margin-left: 0;
+    }
+    #gallery-search {
+        flex: 1;
+        min-width: 7em;
+        width: auto;
+    }
+    #gallery-size button {  /* for a finger */
+        width: 2.1em;
+        height: 1.9em;
+    }
+    #editor-and-canvas-container {
+        flex-direction: column;
+    }
+    #editor-container {  /* the toolbar line; in the Code state, the editor below it */
+        width: 100% !important;
+        height: auto;
+        flex: 0 0 auto;
+    }
+    #canvas-container {
+        width: 100% !important;
+        height: auto;
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    .gutter, #code-fold, #code-rail {
+        display: none !important;
+    }
+    #editor-toolbar {
+        height: 36px;
+    }
+    #pane-switch {
+        display: inline-flex;
+    }
+    /* A manual's demo: its own switch shows its code, and the playground's would read the same (js/examples.js) */
+    body.own-code-switch.pane-demo #pane-switch, body.own-code-switch.pane-demo #run-button {
+        display: none;
+    }
+    /* The header has no room for the theme switch and the font size: the (i) note and the toolbar take them */
+    #theme-switch, .font-size.in-header {
+        display: none;
+    }
+    .font-size.in-toolbar {
+        display: inline-flex;
+        margin-right: 0;
+    }
+    #theme-button {
+        display: inline-block;
+    }
+    body.pane-demo #editor, body.pane-demo #error-output {
+        display: none;
+    }
+    body.pane-code #editor-container {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    body.pane-code #canvas-container {
+        display: none;
+    }
+}

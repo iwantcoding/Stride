@@ -1,0 +1,22 @@
+// Part of ImGui Bundle - MIT License - Copyright (c) 2022-2026 Pascal Thomet - https://github.com/pthom/imgui_bundle
+#include "imgui.h"
+#include "imgui_rich_md/rich_md.h"
+#include "hello_imgui/hello_imgui.h"
+#include "demo_utils/api_demos.h"
+
+void gui_demo_guizmo_curve_edit();
+
+
+void gui_demo_imguizmo_launcher()
+{
+    RichMd::Render(R"(
+        [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) provides an immediate mode 3D gizmo for scene editing and other controls based on Dear Imgui.
+    )");
+
+    ImGui::Text(
+        "Click the button below to launch the demo (below the button is a screenshot of the app that will be launched)"
+    );
+    if (ImGui::Button("Run gizmo demo"))
+        SpawnDemo("demo_gizmo");
+    ShowPythonVsCppFile("demos_imguizmo/demo_gizmo", 30);
+}

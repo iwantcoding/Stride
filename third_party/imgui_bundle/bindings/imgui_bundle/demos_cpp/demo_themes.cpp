@@ -1,0 +1,24 @@
+// Demo for ImGui theming using ImGui Bundle.
+//
+// In order to apply a theme, you can use:
+// =======================================
+
+//     ImGuiTheme::ApplyTheme(ImGuiTheme::ImGuiTheme_Cherry)
+
+// Part of ImGui Bundle - MIT License - Copyright (c) 2022-2026 Pascal Thomet - https://github.com/pthom/imgui_bundle
+#include "imgui_rich_md/rich_md.h"
+#include "hello_imgui/hello_imgui.h"
+
+
+void gui_demo_themes()
+{
+    RichMd::Render(R"(
+        # Theming
+        HelloImGui adds support for advanced theming to ImGui. Select the menu View/Theme/Theme tweak window to explore all the themes and their customization.
+    )");
+    ImGui::NewLine();
+    auto & tweakedTheme = HelloImGui::GetRunnerParams()->imGuiWindowParams.tweakedTheme;
+    bool themeChanged = ImGuiTheme::ShowThemeTweakGui(&tweakedTheme);
+    if (themeChanged)
+        ImGuiTheme::ApplyTweakedTheme(tweakedTheme);
+}

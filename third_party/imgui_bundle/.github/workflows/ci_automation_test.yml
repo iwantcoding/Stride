@@ -1,0 +1,123 @@
+name: "ci_automation_test"
+
+# Run an app with automation thanks to imgui_test_engine / ensure it works
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+
+
+# The token reads only; a job that publishes asks for more
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Automation Test
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-latest]
+        # platform: [windows-latest, ubuntu-latest]
+        # this does not work under macos-latest (may be "Off-screen Mesa" could help)
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: install libglfw3-dev xorg-dev & start Xvfb (ubuntu only)
+        if: ${{ matrix.platform == 'ubuntu-latest' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y xorg-dev libgl1-mesa-dev libglfw3-dev libglew-dev
+          sudo apt-get install -y xvfb
+          sudo apt-get install -y libglfw3-dev
+          Xvfb :99 -screen 0 1920x1080x24 &
+          echo "DISPLAY=:99.0" >> $GITHUB_ENV
+
+      #      - name: Setup interactive tmate session
+      #        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113  # v3.9
+
+      - name: Build C++ automation app
+        shell: bash
+        run: |
+          cd .github/ci_automation_tests
+          mkdir build
+          cd build
+          cmake ..  -DCMAKE_BUILD_TYPE=Release -DHELLOIMGUI_WIN32_NO_CONSOLE=OFF -DHELLOIMGUI_WIN32_AUTO_WINMAIN=OFF -DHELLOIMGUI_DOWNLOAD_FREETYPE_IF_NEEDED=ON
+          cmake --build . -j 3 --config Release
+
+#      - name: install mesa OpenGL software renderer (windows only)
+#        shell: bash
+#        if: ${{ matrix.platform == 'windows-latest' }}
+#        run: |
+#          # Download the archive
+#          curl -L -O https://github.com/pal1000/mesa-dist-win/releases/download/23.1.9/mesa3d-23.1.9-release-msvc.7z
+#
+#          # Extract the archive using 7-zip which is preinstalled on the GitHub Actions Windows runner
+#          7z x mesa3d-23.1.9-release-msvc.7z -omesa3d
+#
+#          # Optionally move/copy the required DLLs to the directory of your executable
+#          # For this example, I'll assume your executable is in '.github/ci_automation_tests/build'
+#          # Copy the opengl32.dll to your executable directory
+#          cp mesa3d/x64/*.* .github/ci_automation_tests/build/Release
+
+#      - name: Run C++ Automation Test (windows)
+#        shell: bash
+#        if: ${{ matrix.platform == 'windows-latest' }}
+#        run: |
+#          cd .github/ci_automation_tests/build/Release
+#
+#          # Run the application, but don't exit the script even if it fails
+#          # Under windows, the app works well a local machine and on GitHub CI
+#          # However it ends with a segfault on Github CI, althought it did run to the end.
+#          # Let's detect this via an old-style hack.
+#          ./ci_automation_test_app_bundle.exe || true
+#
+#          # Now check for the success file
+#          if [[ ! -f ci_automation_test_app_success.txt ]]; then
+#            echo "Error: ci_automation_test_app_success.txt not found!"
+#            exit 1
+#          fi
+
+      - name: Run C++ Automation Test (nixes)
+        shell: bash
+        if: ${{ matrix.platform != 'windows-latest' }}
+        run: |
+          cd .github/ci_automation_tests/build
+          ./ci_automation_test_app_bundle
+
+      - name: Run imgui-node-editor tests (nixes)
+        shell: bash
+        if: ${{ matrix.platform != 'windows-latest' }}
+        run: |
+          cd .github/ci_automation_tests/build
+          ./ci_node_editor_tests --auto
+
+      # Same tests with multi-viewports (windows and popups that leave the application window become OS windows).
+      # Xvfb runs without a window manager: allowed to fail until it has proved reliable there.
+      - name: Run imgui-node-editor tests with multi-viewports (nixes)
+        shell: bash
+        if: ${{ matrix.platform != 'windows-latest' }}
+        continue-on-error: true
+        run: |
+          cd .github/ci_automation_tests/build
+          ./ci_node_editor_tests --auto --viewports
+
+      - name: Run the wheel claims tests of the zoomable widgets (nixes)
+        shell: bash
+        if: ${{ matrix.platform != 'windows-latest' }}
+        run: |
+          cd .github/ci_automation_tests/build
+          ./ci_wheel_claims_tests
+
+      - name: Upload the screenshots of the imgui-node-editor tests
+        if: ${{ always() && matrix.platform != 'windows-latest' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: node_editor_tests_captures
+          path: .github/ci_automation_tests/build/node_editor_tests_captures
+          if-no-files-found: ignore

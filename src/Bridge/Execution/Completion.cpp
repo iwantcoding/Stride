@@ -1,5 +1,6 @@
 #include <Stride/Bridge/Execution/Completion.hpp>
 
+#include <Stride/Bridge/Protocol/WebSocketClient.hpp>
 #include <Stride/Diagnostics/Logger.hpp>
 
 #include <string>
@@ -49,6 +50,7 @@ void ReportCompletion(const ExecutionResult& result)
     {
         Diagnostics::Error(message);
     }
+    Protocol::SendCompletion(result);
 }
 
 }

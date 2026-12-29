@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Python Playground: Dear ImGui Bundle</title>
+    <meta name="description" content="Python GUI demos that run in your browser: pick one, edit its code, run it. No install.">
+    <!-- The card shown when a link to this page is shared (LinkedIn, X, Discord, Slack...) -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Dear ImGui Bundle">
+    <meta property="og:title" content="Python Playground: Dear ImGui Bundle">
+    <meta property="og:description" content="Python GUI demos that run in your browser: pick one, edit its code, run it. No install.">
+    <meta property="og:url" content="https://imgui-bundle.pages.dev/playground/">
+    <meta property="og:image" content="https://imgui-bundle.pages.dev/resources/og/imgui_bundle.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <!-- CodeMirror CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css" integrity="sha384-zaeBlB/vwYsDRSlFajnDd7OydJ0cWk+c2OWybl3eSUf6hW2EbhlCsQPqKr3gkznT" crossorigin="anonymous">
+    <!-- Optional: CodeMirror Theme -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/eclipse.min.css" integrity="sha384-dq10nYMe5EzlTlySS4PL3lt13I+hSWRGzpsgTbwcrbXrI3hXw2NpiZIi4vAnxjI3" crossorigin="anonymous">
+    <!-- Tippy.js CSS -->
+    <!-- Custom styles -->
+    <link rel="stylesheet" href="styles.css">
+    <!-- The theme and the font size (js/settings.js): in the head, so that a light page shows light from the start -->
+    <script src="js/settings.js"></script>
+    <style>
+        .emscripten {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* motto styles */
+        #motto {
+            margin-left: 1rem;
+            font-family: system-ui, sans-serif;
+            text-align: left;
+        }
+
+        .motto-title {
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin: 0;
+            color: var(--motto-title);
+        }
+
+        .motto-title-link {
+            color: inherit;
+            text-decoration: none;
+            border-bottom: 1px dotted var(--link);
+            padding-bottom: 1px;
+            transition: color 0.15s, border-color 0.15s;
+        }
+
+        .motto-title-link:hover {
+            color: var(--link);
+            border-bottom-color: var(--link);
+            border-bottom-style: solid;
+        }
+
+        .motto-subtitle {
+            font-size: 0.7rem;
+            font-weight: 400;
+            margin: 0.25rem 0 0 0;
+            color: var(--motto-subtitle);
+        }
+
+    </style>
+</head>
+<body>
+    <!-- Header Panel -->
+    <div id="header">
+        <div id="header-left">
+            <!-- Dear ImGui Logo with Tippy.js Tooltip -->
+            <a href="https://github.com/ocornut/imgui" target="_blank" aria-label="Visit Dear ImGui GitHub Repository">
+                <img src="images/logo_imgui.png" alt="Dear ImGui Logo" class="logo" data-tippy-content="
+                    <div style='text-align: center;'>
+                        <img src='images/logo_imgui.png' alt='Dear ImGui Logo' style='width:200px; margin-bottom:10px;'><br>
+                        <strong>Dear ImGui:</strong><br>
+                        Bloat-free Immediate Mode Graphical User Interface for C++ with minimal dependencies.
+                    </div>
+                ">
+            </a>
+            <!-- Dear ImGui Bundle Logo with Tippy.js Tooltip -->
+            <a href="https://imgui-bundle.pages.dev" target="_blank" aria-label="Dear ImGui Bundle">
+                <img src="images/logo_imgui_bundle.png" alt="Dear ImGui Bundle Logo" class="logo" data-tippy-content="
+                    <div style='text-align: center;'>
+                        <img src='images/logo_imgui_bundle.png' alt='Dear ImGui Bundle Logo' style='width:200px; margin-bottom:10px;'><br>
+                        <strong>Dear ImGui Bundle:</strong><br>
+                        Ready-to-use widgets and libraries based on ImGui. Start your first app in 5 lines of code. Supports Python and C++.
+                    </div>
+                ">
+            </a>
+            <!-- Motto -->
+            <div id="motto">
+                <h1 class="motto-title"><a href="/playground" class="motto-title-link"><span class="motto-title-long">Dear ImGui Bundle </span>Playground</a><button id="about-button" aria-label="About the playground">i</button><!--
+                 the theme, on a phone (js/settings.js) --><button id="theme-button" aria-label="Theme" title="Theme">
+                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                        <path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/>
+                    </svg></button></h1>
+                <!-- What the playground is; the bundle's own tagline is in the canvas (the welcome) -->
+                <p class="motto-subtitle">Live Python in your browser: pick a demo, edit it, run it.</p>
+            </div>
+        </div>
+        <div id="header-right">
+            <!-- The theme: dark, light, or one of Hello ImGui's themes (js/settings.js); on a phone, in the (i) -->
+            <div id="theme-switch" class="theme-switch" role="group" aria-label="Theme">
+                <button data-theme="dark" title="Dark theme" aria-label="Dark theme">
+                    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                        <path d="M10.5 1.8a6.3 6.3 0 1 0 3.7 10.4A5.2 5.2 0 0 1 10.5 1.8z"/>
+                    </svg>
+                </button>
+                <button data-theme="light" title="Light theme" aria-label="Light theme">
+                    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                        <circle cx="8" cy="8" r="3.2"/>
+                        <path d="M8 0.8v2.2M8 13v2.2M0.8 8H3M13 8h2.2M2.9 2.9l1.6 1.6M11.5 11.5l1.6 1.6M2.9 13.1l1.6-1.6
+                                 M11.5 4.5l1.6-1.6" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                </button>
+                <button data-theme="more" title="More themes" aria-label="More themes">&middot;&middot;&middot;</button>
+            </div>
+            <!-- The font size of the demos and of the code (js/settings.js): here on a desktop -->
+            <div class="font-size in-header" role="group" aria-label="Font size">
+                <button data-step="-1" title="Smaller text" aria-label="Smaller text">A&minus;</button>
+                <button data-step="1" title="Larger text" aria-label="Larger text">A+</button>
+                <span class="font-size-toast" aria-live="polite"></span>
+            </div>
+            <!-- The gallery's button (the gallery itself is at the end of the body): js/examples.js -->
+            <div id="examples-menu">
+                <button id="examples-button" aria-haspopup="true" aria-expanded="false">Demos &#9662;</button>
+            </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div id="main-container">
+        <!-- Folded from the first paint: the welcome shows no code (js/main.js unfolds it for a ?demo= link) -->
+        <div id="editor-and-canvas-container" class="code-hidden">
+            <div id="editor-container">
+                <!-- The editor folds into this rail, and unfolds from it: js/main.js -->
+                <button id="code-rail" title="Show the code" aria-label="Show the code">
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path d="M6 3 L11 8 L6 13"/>
+                    </svg>
+                    <span id="code-rail-label">Code</span>
+                </button>
+                <div id="editor-toolbar">
+                    <button id="code-fold" title="Hide the code" aria-label="Hide the code">
+                        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                            <path d="M10 3 L5 8 L10 13"/>
+                        </svg>
+                    </button>
+                    <!-- A phone shows one pane at a time: the switch (js/main.js, setPane) -->
+                    <div id="pane-switch" role="tablist" aria-label="Demo or code">
+                        <button data-pane="demo" class="active">Demo</button><button data-pane="code">Code</button>
+                    </div>
+                    <span id="editor-modified">●</span><span id="editor-label">Welcome</span>
+                    <div id="editor-toolbar-right">
+                        <!-- The font size of the demos and of the code (js/settings.js): here on a phone -->
+                        <div class="font-size in-toolbar" role="group" aria-label="Font size">
+                            <button data-step="-1" title="Smaller text" aria-label="Smaller text">A&minus;</button>
+                            <button data-step="1" title="Larger text" aria-label="Larger text">A+</button>
+                            <span class="font-size-toast" aria-live="polite"></span>
+                        </div>
+                        <button id="run-button" disabled>&#9654; Run</button>
+                        <span id="run-shortcut"></span>
+                    </div>
+                </div>
+                <div id="editor"></div>
+                <!-- Error Output Window -->
+                <div id="error-output" class="hidden">
+                    <button id="close-error" aria-label="Close Error Output">&times;</button>
+                    <pre></pre>
+                </div>
+            </div>
+            <div id="canvas-container">
+                <canvas class="emscripten" id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+                <!-- A desktop-only demo: its picture and a notice, in place of a run (js/main.js) -->
+                <div id="desktop-panel" hidden>
+                    <img id="desktop-panel-picture" alt="">
+                    <p>Desktop only: this demo does not run in the browser. On your machine,
+                        <code>pip install imgui-bundle</code>, then open it in the demo launcher
+                        (<code>demo_imgui_bundle</code>) or run <a href="#" target="_blank" rel="noopener">its file</a>.</p>
+                    <div id="desktop-panel-variants"></div>
+                </div>
+                <!-- Non-blocking loading banner overlays the canvas region only.
+                     Editor stays usable to the left so users can read code while waiting. -->
+                <div id="loading-banner">
+                    <h3>Preparing the playground...</h3>
+                    <p class="loading-subtitle">one-time download, cached on next visit</p>
+                    <div id="progress-container">
+                        <div id="progress-bar"></div>
+                    </div>
+                    <p id="progress-text">Initializing…</p>
+                    <p class="loading-hint">Browse the example code on the left while you wait.</p>
+                    <!-- Lazy: starts as metadata-only; main.js flips to preload="auto"
+                         and starts playback ~2s in, after the editor's CSS/JS race is
+                         over, so the video doesn't compete with the heavy pyodide
+                         downloads for bandwidth (cf. R4 incident). -->
+                    <video id="loading-video" preload="metadata" muted loop playsinline
+                           src="../assets/pyodide_example_pendulum_small.mp4"></video>
+                    <p id="loading-tip" class="loading-tip"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Include JS libraries here -->
+    <!-- Split.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/split.js/1.6.0/split.min.js" integrity="sha384-0blL3GqHy6+9fw0cyY2Aoiwg4onHAtslAs4OkqZY7UQBrR65/K4gI+hxLdWDrjpz" crossorigin="anonymous"></script>
+    <!-- CodeMirror JS -->
+
+    <!-- What the (i) next to the title shows (js/main.js); a phone hides the motto, and has only this -->
+    <template id="about-content">
+        <div class="about-popup">
+            <button class="about-close" aria-label="Close">&times;</button>
+            <strong>Live Python in your browser</strong>
+            <p>Each demo is a Python program that runs here, in your browser, with Pyodide: no server, nothing to
+               install.</p>
+            <p>Pick a demo, open its Code, edit it, then Run.</p>
+            <p><a href="https://imgui-bundle.pages.dev" target="_blank">Dear ImGui Bundle</a>: interactive apps in Python
+               and C++, for desktop, web and mobile.</p>
+        </div>
+    </template>
+
+    <!-- On a phone, the theme switch is in a bubble, from the button beside the (i) (js/settings.js) -->
+    <template id="theme-bubble-content">
+        <div class="theme-bubble">
+            <div class="theme-switch" role="group" aria-label="Theme">
+                <button data-theme="dark" title="Dark theme" aria-label="Dark theme">
+                    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                        <path d="M10.5 1.8a6.3 6.3 0 1 0 3.7 10.4A5.2 5.2 0 0 1 10.5 1.8z"/>
+                    </svg>
+                </button>
+                <button data-theme="light" title="Light theme" aria-label="Light theme">
+                    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                        <circle cx="8" cy="8" r="3.2"/>
+                        <path d="M8 0.8v2.2M8 13v2.2M0.8 8H3M13 8h2.2M2.9 2.9l1.6 1.6M11.5 11.5l1.6 1.6
+                                 M2.9 13.1l1.6-1.6M11.5 4.5l1.6-1.6" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                </button>
+                <button data-theme="more" title="More themes"
+                        aria-label="More themes">&middot;&middot;&middot;</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- The gallery of demos: the launcher's twin in HTML, an overlay under the header (js/examples.js) -->
+    <div id="gallery" hidden>
+        <div id="gallery-bar">
+            <div id="gallery-chips"></div>
+            <select id="gallery-library" title="Keep the demos that use a library"></select>
+            <div id="gallery-size" role="group" aria-label="Thumbnail size">
+                <span id="gallery-size-label">Thumbnail<br>size</span>
+                <button id="gallery-smaller" title="Smaller thumbnails" aria-label="Smaller thumbnails">&minus;</button>
+                <button id="gallery-larger" title="Larger thumbnails" aria-label="Larger thumbnails">+</button>
+            </div>
+            <input id="gallery-search" type="search" placeholder="Search the demos"
+                   title="Words to find in the title, the description, the category or the libraries of a demo">
+            <button id="gallery-clear" title="Clear the filters (Escape)" hidden>&times;</button>
+            <button id="gallery-close" aria-label="Close the gallery" title="Close (Escape)">&times;</button>
+        </div>
+        <div id="gallery-body"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js" integrity="sha384-uTzi9PU3axyLeKbgCPqQdNFT5Q23BRgFbmtrolYC7ROlbWVv7IggV+3r0ALSQd/s" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js" integrity="sha384-Xy+2exU6lBoT4OpUOtnQb+cUpn+nlJQEHvRobWVtwz6wIsw4oNoO7xyd/l8rYgMy" crossorigin="anonymous"></script>
+    <!-- Load Pyodide from CDN -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v314.0.0/full/pyodide.js" integrity="sha384-e8f9ClJwv45Ix35n3sub5Ws5+Cu3Yqmjvv6oKxm+CCAz4IPmPkqeah86B83AADWw" crossorigin="anonymous"></script>
+    <!-- Tippy.js, JS and CSS -->
+    <script src="libs/popper.min.js"></script>
+    <script src="libs/tippy-bundle.umd.min.js"></script>
+    <link rel="stylesheet" href="libs/tippy.css">    <!-- Custom JS Modules -->
+
+    <!-- Our code -->
+    <script src="js/ui.js"></script>
+    <script src="js/pyodide_loader.js"></script>
+    <script src="js/examples.js"></script>
+    <script src="js/emscripten_canvas.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

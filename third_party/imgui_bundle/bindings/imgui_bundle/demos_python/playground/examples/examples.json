@@ -1,0 +1,758 @@
+{
+    "sources": {
+        "examples": ".",
+        "demos_immapp": "../../demos_immapp",
+        "demos_python_specifics": "../../demos_python_specifics",
+        "demos_python_plotting": "../../demos_python_specifics/plotting",
+        "demos_python": "../..",
+        "python_backends": "../../../python_backends/examples",
+        "demos_assets": "../../../demos_assets",
+        "demos_immvision": "../../demos_immvision",
+        "demos_node_editor": "../../demos_node_editor",
+        "demos_imguizmo": "../../demos_imguizmo",
+        "demos_nanovg": "../../demos_nanovg",
+        "demos_terminal": "../../demos_terminal",
+        "demos_imgui_explorer": "../../demos_imgui_explorer",
+        "manuals": "../../manuals"
+    },
+    "categories": [
+        {
+            "name": "Start here",
+            "about": "The bundle in ten minutes: what it is, first apps, and a few lines that do a lot."
+        },
+        {
+            "name": "Interactive manuals",
+            "about": "Dear ImGui, ImPlot, ImPlot3D, ImAnim and ImGuiKit: all their features, section by section, with the code beside."
+        },
+        {
+            "name": "Build an app",
+            "about": "Layouts, docking, backgrounds, fonts, testing: what a real application needs."
+        },
+        {
+            "name": "Library tours",
+            "about": "The libraries in the bundle: full demos, widget tours, showcases."
+        },
+        {
+            "name": "Python specifics",
+            "about": "Async, Pydantic, context managers, the GLFW window, and pure Python backends."
+        },
+        {
+            "name": "Plotting with Python",
+            "about": "Python's plotting libraries in the GUI: Matplotlib, seaborn and Cartopy figures, beside ImPlot's real-time plots."
+        },
+        {
+            "name": "3D and shaders",
+            "about": "Draw behind the GUI or into a texture with OpenGL and WebGL shaders, from Python."
+        },
+        {
+            "name": "In the browser",
+            "about": "Deploy to the web, and use the browser's WebAudio and WebGL from Python."
+        },
+        {
+            "name": "Interactive science",
+            "about": "Explorable lessons in physics, chaos and machine learning, built with the bundle.",
+            "tip": "Dear ImGui Bundle excels at real-time scientific visualization: 60 frames per second or more, even under load. These demos show it."
+        }
+    ],
+    "examples": [
+        {
+            "label": "Welcome to Dear ImGui Bundle",
+            "filename": "demo_imgui_bundle_intro.py",
+            "source": "demos_python",
+            "category": "Start here",
+            "launcher": false,
+            "bundle_files": ["../demos_assets/welcome.md", "../demos_assets/resources.md",
+                             "../demos_assets/images/golden_gate.jpg"]
+        },
+        {
+            "label": "What is an Immediate GUI",
+            "filename": "welcome_imm_mode.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Hello world, in two lines",
+            "filename": "demo_hello_world.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp"
+        },
+        {
+            "label": "A parametric curve",
+            "filename": "demo_parametric_curve.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "A plot and markdown, in a few lines",
+            "filename": "demo_implot_markdown.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Assets and add-ons",
+            "filename": "demo_assets_addons.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp"
+        },
+        {
+            "label": "A beating heart",
+            "filename": "haiku_implot_heart.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Butterfly effect, in a few lines",
+            "filename": "haiku_butterfly.py",
+            "hack": true,
+            "category": "Start here",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Interactive exploration of the Mandelbrot set",
+            "filename": "explorables/julia_map/julia_map.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/julia_map"
+            ]
+        },
+        {
+            "label": "One Mandelbrot set, four engines: Python, numpy, C++, deep zoom",
+            "filename": "explorables/mandelbrot_engines/mandelbrot_engines.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/mandelbrot_engines"
+            ]
+        },
+        {
+            "label": "Make Python fast: one Mandelbrot, four ways",
+            "filename": "explorables/python_speed/python_speed.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/python_speed"
+            ]
+        },
+        {
+            "label": "A tiny neural network learns two spirals",
+            "filename": "explorables/neural_spiral/neural_spiral.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/neural_spiral"
+            ]
+        },
+        {
+            "label": "Rotor run-up monitor: vibration analysis",
+            "filename": "explorables/rotor_dashboard.py",
+            "own_theme": true,
+            "category": "Interactive science"
+        },
+        {
+            "label": "Simple harmonic motion",
+            "filename": "explorables/lesson_harmonic_motion.py",
+            "own_theme": true,
+            "category": "Interactive science"
+        },
+        {
+            "label": "Simple harmonic motion 2",
+            "filename": "explorables/lesson_harmonic_motion2.py",
+            "category": "Interactive science",
+            "hidden": true
+        },
+        {
+            "label": "Grokking: a network learns by heart, then suddenly understands",
+            "filename": "explorables/grokking/grokking.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/grokking"
+            ],
+            "hidden": true
+        },
+        {
+            "label": "Rich Markdown: a narrated tour",
+            "filename": "explorables/rich_md_tour/rich_md_tour.py",
+            "category": "Library tours",
+            "bundle_folders": [
+                "explorables/rich_md_tour"
+            ],
+            "bundle_files": [
+                "explorables/grokking/narrator.py"
+            ],
+            "hidden": true
+        },
+        {
+            "label": "Narrated explorables: the idea, in one page",
+            "filename": "explorables/nex_pitch/nex_pitch.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/nex_pitch"
+            ],
+            "hidden": true
+        },
+        {
+            "label": "Double pendulum",
+            "filename": "explorables/double_pendulum.py",
+            "category": "Interactive science"
+        },
+        {
+            "label": "Fourier epicycles",
+            "filename": "explorables/fourier_epicycles.py",
+            "category": "Interactive science"
+        },
+        {
+            "label": "Boids (flocks)",
+            "filename": "explorables/boids.py",
+            "category": "Interactive science"
+        },
+        {
+            "label": "Logistic map",
+            "filename": "explorables/logistic_map.py",
+            "category": "Interactive science"
+        },
+        {
+            "label": "Health and wealth of nations, 1800 to 2100",
+            "filename": "explorables/health_and_wealth.py",
+            "category": "Interactive science"
+        },
+        {
+            "label": "Medical imaging: a chest CT, its windows, a segmentation",
+            "filename": "explorables/medical_imaging/medical_imaging.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/medical_imaging"
+            ],
+            "packages": [
+                "opencv-python"
+            ]
+        },
+        {
+            "label": "Gravitational lensing: a ring, arcs, the Einstein Cross",
+            "filename": "explorables/gravitational_lensing/gravitational_lensing.py",
+            "category": "Interactive science",
+            "bundle_folders": [
+                "explorables/gravitational_lensing"
+            ]
+        },
+        {
+            "label": "Resizable panels with child windows",
+            "filename": "layout_child.py",
+            "hack": true,
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Dockable windows",
+            "filename": "layout_docking.py",
+            "hack": true,
+            "category": "Build an app",
+            "source": "demos_immapp"
+        },
+        {
+            "label": "A full app: docking, fonts, logs",
+            "filename": "demo_docking.py",
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "bundle_folders": [
+                "../demos_assets"
+            ]
+        },
+        {
+            "label": "Power save when idle",
+            "filename": "demo_powersave.py",
+            "category": "Build an app",
+            "source": "demos_immapp"
+        },
+        {
+            "label": "Touch screens (phones, tablets)",
+            "filename": "demo_touch_screen.py",
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "in_place": true
+        },
+        {
+            "label": "Chinese and other non-Latin fonts",
+            "filename": "demo_chinese_font.py",
+            "category": "Build an app",
+            "source": "demos_immapp"
+        },
+        {
+            "label": "Drag and drop",
+            "filename": "demo_drag_and_drop.py",
+            "hack": true,
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Command palette",
+            "filename": "demo_command_palette.py",
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Test engine",
+            "filename": "demo_testengine.py",
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "needs": ["jspi"]
+        },
+        {
+            "label": "immapp.testing: scripted runs",
+            "filename": "demo_immapp_testing.py",
+            "category": "Build an app",
+            "source": "demos_immapp",
+            "needs": ["jspi"],
+            "cpp_url": ""
+        },
+        {
+            "label": "ImPlot stock viewer",
+            "filename": "demo_implot_stock.py",
+            "category": "Library tours",
+            "hidden": true
+        },
+        {
+            "label": "Fiatlight image pipeline",
+            "filename": "fiatlight_image.py",
+            "category": "Library tours",
+            "packages": [
+                "opencv-python",
+                "fiatlight"
+            ],
+            "bundle_folders": [
+                "fiat_settings"
+            ],
+            "launcher": false,
+            "hidden": true
+        },
+        {
+            "label": "Fiatlight dataframe explorer",
+            "filename": "fiatlight_dataframe.py",
+            "category": "Library tours",
+            "packages": [
+                "fiatlight",
+                "pandas"
+            ],
+            "bundle_folders": [
+                "fiat_settings"
+            ],
+            "launcher": false,
+            "hidden": true
+        },
+        {
+            "label": "Themes and theme tweaking",
+            "filename": "themes.py",
+            "own_theme": true,
+            "category": "Library tours"
+        },
+        {
+            "label": "Knobs, toggles, spinners and more",
+            "filename": "demo_widgets.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Markdown tour",
+            "filename": "demo_imgui_md.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Markdown: a document with a table of contents and a search",
+            "filename": "demo_imgui_md_document.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Code editor",
+            "filename": "demo_text_edit.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Markdown editor: the source and its live preview",
+            "filename": "demo_markdown_editor.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Log window",
+            "filename": "demo_logger.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "in_place": true
+        },
+        {
+            "label": "Terminal",
+            "filename": "demo_terminal.py",
+            "category": "Library tours",
+            "source": "demos_python",
+            "where": "desktop",
+            "in_place": true
+        },
+        {
+            "label": "ImmVision: display and inspect",
+            "filename": "demo_immvision_display.py",
+            "source": "demos_immvision",
+            "packages": [
+                "opencv-python"
+            ],
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "ImmVision: the inspector",
+            "filename": "demo_immvision_inspector.py",
+            "source": "demos_immvision",
+            "packages": [
+                "opencv-python"
+            ],
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "ImmVision: images that zoom together",
+            "filename": "demo_immvision_link.py",
+            "source": "demos_immvision",
+            "packages": [
+                "opencv-python"
+            ],
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "ImmVision: image processing, tuned live",
+            "filename": "demo_immvision_process.py",
+            "source": "demos_immvision",
+            "packages": [
+                "opencv-python"
+            ],
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "Node editor: a color mixer",
+            "filename": "demo_node_editor_color_mixer.py",
+            "source": "demos_node_editor",
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "Node editor: an image pipeline",
+            "filename": "demo_node_editor_image_pipeline.py",
+            "source": "demos_node_editor",
+            "packages": [
+                "opencv-python"
+            ],
+            "bundle_folders": [
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "ImGuizmo: a 3D gizmo",
+            "filename": "demo_gizmo.py",
+            "source": "demos_imguizmo",
+            "category": "Library tours"
+        },
+        {
+            "label": "NanoVG: the full demo",
+            "filename": "demo_nanovg_full.py",
+            "source": "demos_nanovg",
+            "bundle_folders": [
+                "demo_nanovg_full",
+                "../demos_assets"
+            ],
+            "category": "Library tours",
+            "where": "desktop"
+        },
+        {
+            "label": "NanoVG: a beating heart",
+            "filename": "demo_nanovg_heart.py",
+            "source": "demos_nanovg",
+            "category": "Library tours",
+            "in_place": true
+        },
+        {
+            "label": "Terminal: several shells in tabs",
+            "filename": "demo_terminal_pyte.py",
+            "source": "demos_terminal",
+            "where": "desktop",
+            "category": "Library tours"
+        },
+        {
+            "label": "Terminal over SSH",
+            "filename": "demo_terminal_ssh.py",
+            "source": "demos_terminal",
+            "where": "desktop",
+            "category": "Library tours"
+        },
+        {
+            "label": "Terminal over a websocket",
+            "filename": "demo_terminal_websocket.py",
+            "source": "demos_terminal",
+            "where": "desktop",
+            "category": "Library tours"
+        },
+        {
+            "label": "Dear ImGui: the interactive manual",
+            "filename": "manual_imgui.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/imgui_demo.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=imgui",
+            "uses": [
+                "ImGui"
+            ]
+        },
+        {
+            "label": "ImPlot: the interactive manual",
+            "filename": "manual_implot.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/implot_demo.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=implot",
+            "uses": [
+                "ImPlot"
+            ]
+        },
+        {
+            "label": "ImPlot3D: the interactive manual",
+            "filename": "manual_implot3d.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/implot3d_demo.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=implot3d",
+            "uses": [
+                "ImPlot3D"
+            ]
+        },
+        {
+            "label": "ImAnim: the interactive manual",
+            "filename": "manual_im_anim.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/im_anim_demo_basics.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=imanim",
+            "uses": [
+                "ImAnim"
+            ]
+        },
+        {
+            "label": "ImGuiKit: the interactive manual",
+            "filename": "manual_imgui_kit.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/imgui_kit_demo.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=imguikit",
+            "uses": [
+                "ImGuiKit"
+            ]
+        },
+        {
+            "label": "ImGuiTouch: the interactive manual",
+            "filename": "manual_imgui_touch.py",
+            "category": "Interactive manuals",
+            "source": "manuals",
+            "in_place": true,
+            "bundle_folders": [
+                "."
+            ],
+            "cpp": "external/imgui_explorer/imgui_explorer_website/website/demo_code/imgui_touch_demo.cpp",
+            "cpp_url": "https://pthom.github.io/imgui_explorer/?lib=imguitouch",
+            "uses": [
+                "ImGuiTouch"
+            ]
+        },
+        {
+            "label": "Context managers (imgui_ctx)",
+            "filename": "demo_python_context_manager.py",
+            "category": "Python specifics",
+            "source": "demos_python_specifics"
+        },
+        {
+            "label": "Async: compute beside the GUI",
+            "filename": "demo_run_async.py",
+            "category": "Python specifics",
+            "source": "demos_python_specifics"
+        },
+        {
+            "label": "A GUI beside a Jupyter notebook",
+            "filename": "notebooks.md",
+            "category": "Python specifics",
+            "where": "desktop",
+            "page": "https://imgui-bundle.pages.dev/doc/python/notebook-runners/",
+            "video": "https://www.youtube.com/watch?v=VqLz5F_bk60",
+            "uses": ["ImPlot"]
+        },
+        {
+            "label": "Control the GLFW window",
+            "filename": "demo_glfw_window_manip.py",
+            "category": "Python specifics",
+            "source": "demos_python_specifics",
+            "where": "desktop"
+        },
+        {
+            "label": "Matplotlib: a phase portrait",
+            "filename": "demo_matplotlib.py",
+            "category": "Plotting with Python",
+            "source": "demos_python_plotting",
+            "packages": [
+                "matplotlib"
+            ]
+        },
+        {
+            "label": "Seaborn: a joint plot",
+            "filename": "demo_seaborn.py",
+            "category": "Plotting with Python",
+            "source": "demos_python_plotting",
+            "packages": [
+                "seaborn"
+            ]
+        },
+        {
+            "label": "Cartopy: the shortest route around the globe",
+            "filename": "demo_cartopy.py",
+            "category": "Plotting with Python",
+            "source": "demos_python_plotting",
+            "packages": [
+                "cartopy"
+            ]
+        },
+        {
+            "label": "Pydantic models",
+            "filename": "demo_pydantic.py",
+            "category": "Python specifics",
+            "source": "demos_python_specifics",
+            "packages": [
+                "pydantic"
+            ]
+        },
+        {
+            "label": "Python backends: GLFW, SDL, pyglet, pygame, wgpu",
+            "filename": "example_python_backend_glfw3.py",
+            "category": "Python specifics",
+            "source": "python_backends",
+            "where": "desktop",
+            "variants": [
+                {
+                    "label": "GLFW",
+                    "filename": "example_python_backend_glfw3.py"
+                },
+                {
+                    "label": "SDL2",
+                    "filename": "example_python_backend_sdl2.py"
+                },
+                {
+                    "label": "SDL3",
+                    "filename": "example_python_backend_sdl3.py"
+                },
+                {
+                    "label": "pyglet",
+                    "filename": "example_python_backend_pyglet.py"
+                },
+                {
+                    "label": "pygame",
+                    "filename": "example_python_backend_pygame.py"
+                },
+                {
+                    "label": "wgpu",
+                    "filename": "example_python_backend_wgpu.py"
+                }
+            ]
+        },
+        {
+            "label": "Shader background, minimal",
+            "filename": "webgl_minimal_mandelbrot.py",
+            "category": "3D and shaders",
+            "where": "browser"
+        },
+        {
+            "label": "Shader background: a 3D sea",
+            "filename": "webgl_background_shader.py",
+            "category": "3D and shaders"
+        },
+        {
+            "label": "3D sea in OpenGL (desktop)",
+            "filename": "demo_custom_background.py",
+            "category": "3D and shaders",
+            "source": "demos_immapp",
+            "where": "desktop"
+        },
+        {
+            "label": "3D cube in a texture",
+            "filename": "webgl_texture_in_image.py",
+            "category": "3D and shaders",
+            "where": "browser"
+        },
+        {
+            "label": "Sharp or smooth pixels",
+            "filename": "demo_sampler_callbacks.py",
+            "category": "3D and shaders",
+            "source": "demos_immapp",
+            "in_place": true
+        },
+        {
+            "label": "Minimal HTML page",
+            "filename": "minimal_example.py",
+            "category": "In the browser"
+        },
+        {
+            "label": "WebAudio synthesizer",
+            "filename": "webaudio_synth.py",
+            "category": "In the browser",
+            "where": "browser"
+        }
+    ]
+}

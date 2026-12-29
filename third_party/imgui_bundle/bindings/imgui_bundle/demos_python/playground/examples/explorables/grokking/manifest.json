@@ -1,0 +1,7 @@
+[
+  "grok_train.py",
+  "grokking_data.npz",
+  "narrator.py",
+  "scenario.md",
+  "scenario_audio/index.json"
+]

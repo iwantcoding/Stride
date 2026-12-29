@@ -1,7 +1,7 @@
 #include <Stride/App/Launcher.hpp>
 
+#include <Stride/App/Application.hpp>
 #include <Stride/Deployment/Deployment.hpp>
-#include <Stride/Launch/Session/Session.hpp>
 #include <Stride/Storage/Paths.hpp>
 
 #include <Winux/Winux.h>
@@ -20,14 +20,7 @@ int RunLauncher()
     }
 
     Winux::Core::Threading::BackgroundExecutor executor;
-    auto installedResult = Deployment::EnsureInstalled(pathsResult.Value(), executor);
-    if (installedResult.Failed())
-    {
-        std::cerr << installedResult.Message() << '\n';
-        return 1;
-    }
-
-    return Launch::Session::RunRoblox(pathsResult.Value(), installedResult.Value());
+    return RunApplication(pathsResult.Value(), executor);
 }
 
 }

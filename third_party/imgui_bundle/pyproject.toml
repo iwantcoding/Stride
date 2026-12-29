@@ -1,0 +1,353 @@
+[build-system]
+requires = ["scikit-build-core>=0.11.0", "nanobind>=2.4.0"]
+build-backend = "scikit_build_core.build"
+
+# To debug build backend, replace by:
+# cf https://peps.python.org/pep-0517/#in-tree-build-backends
+#    requires = ["pybind11", "packaging", "pathspec"]
+#    build-backend = "scikit_build_core.build"
+#    backend-path = ["_backends/scikit-build-core/src/"]
+
+[project]
+name = "imgui-bundle"
+version = "1.93.101"  # Based on ImGui 1.93.1 (docking branch) - Remember to mirror changes on line 3 of main CMakeLists! Version = ImGui patch × 100 + bundle release. (hardcoded pyodide wheel filenames must be updated too: find them with the rg command in docs/book/devel_docs/cloudflare_deploy.md.)
+
+description="Dear ImGui for Python and C++, batteries included: real-time GUIs, plots and live data, on the desktop and in the browser, with no server."
+readme = "bindings/imgui_bundle/Readme_pypi.md"
+authors = [ { name = "Pascal Thomet", email = "pthomet@gmail.com" } ]
+requires-python = ">=3.11"
+keywords = ["imgui", "dear-imgui", "gui", "immediate-mode", "real-time", "live-data", "visualization", "plotting", "scientific", "dashboard", "creative-coding", "generative-art", "pyodide", "webassembly", "jupyter", "node-editor", "markdown"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Visualization",
+    "Topic :: Software Development :: User Interfaces",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Artistic Software",
+    "Topic :: Education",
+    "Environment :: WebAssembly :: Emscripten",
+    "Framework :: Jupyter",
+    "Typing :: Typed",
+    "Operating System :: OS Independent",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+dependencies = []
+
+[project.optional-dependencies]
+# To be able to display plots
+matplotlib = ["matplotlib", "numpy"]
+# To use image processing features
+imgproc = ["pillow", "opencv-python"]
+pydantic = ["pydantic>=2.0.0"]
+# For the terminal emulator widget (imgui_bundle.imgui_terminal)
+terminal = ["pyte"]
+# For pure python backends (the OpenGL ones upload the textures with numpy)
+opengl = ["PyOpenGL", "numpy"]
+glfw = ["glfw", "PyOpenGL", "numpy"]
+sdl2 = ["PySDL2", "PyOpenGL", "numpy"]
+sdl3 = ["PySDL3", "PyOpenGL", "numpy"]
+wgpu = ["wgpu", "rendercanvas"]
+pyglet = ["pyglet>=2.0.10", "PyOpenGL", "numpy"]  # 2.0.10: clipboard API
+all_backends = [
+    "PyOpenGL",
+    "numpy",
+    "glfw",
+    "PySDL2",
+    "PySDL3",
+    "wgpu",
+    "rendercanvas",
+    "pyglet>=2.0.10",
+    # pygame has no wheel from Python 3.14: pygame-ce there (the same "import pygame")
+    "pygame; python_version < '3.14'",
+    "pygame-ce; python_version >= '3.14'",
+]
+# full installation
+full = [
+    # Core
+    "numpy",
+    "pydantic>=2.0.0",
+
+    # Images
+    "pillow",
+    "opencv-python",
+
+    # Scientific packages
+    "jupyterlab",
+    "notebook",
+    "matplotlib",
+
+    # fiatlight
+    "fiatlight",
+    "pandas",
+    "pandas-stubs",
+
+    # Backends
+    "PyOpenGL",
+    "glfw",
+    "PySDL2",
+    "PySDL3",
+    "wgpu",
+    "rendercanvas",
+    "pyglet>=2.0.10",
+    # pygame has no wheel from Python 3.14: pygame-ce there (the same "import pygame")
+    "pygame; python_version < '3.14'",
+    "pygame-ce; python_version >= '3.14'",
+]
+# For development and testing
+# pyte/websockets: let CI run the imgui_terminal tests and type-check the widget
+test = ["pytest", "pytest-asyncio", "mypy", "pyte", "websockets"]
+
+
+
+[project.urls]
+Homepage = "https://imgui-bundle.pages.dev/"
+Documentation = "https://imgui-bundle.pages.dev/doc/"
+Repository = "https://github.com/pthom/imgui_bundle"
+Issues = "https://github.com/pthom/imgui_bundle/issues"
+Changelog = "https://github.com/pthom/imgui_bundle/blob/main/CHANGELOG.md"
+Playground = "https://imgui-bundle.pages.dev/playground/"
+"Guide for AI assistants" = "https://imgui-bundle.pages.dev/llms.txt"
+FAQ = "https://github.com/pthom/imgui_bundle/issues?q=is%3Aissue+label%3AFAQ"
+
+[project.scripts]
+demo_imgui_bundle="imgui_bundle.demos_python.demo_imgui_bundle:main"
+imgui_bundle_demo="imgui_bundle.demos_python.demo_imgui_bundle:main"
+
+[tool.scikit-build]
+wheel.expand-macos-universal-tags = true
+wheel.packages = ["bindings/imgui_bundle"]
+wheel.exclude = [
+    "lib/**",
+    "include/**",
+    # The medical imaging demo's data: downloaded from the site at its first run (a copy here is a developer's)
+    "imgui_bundle/demos_python/playground/examples/explorables/medical_imaging/ct_chest.npz.bz2",
+    "imgui_bundle/demos_python/playground/examples/explorables/medical_imaging/fundus_left_eye.jpg",
+]
+sdist.exclude = [
+    ".git",
+    ".github",
+    "/external/*/.git",
+    "/ci_scripts/",
+    "/docs/",
+    "/imgui_bundle_assets/",  # only for C++ apps
+    "/_example_integration/", # C++ template
+    "/pyodide_projects/",     # Playground only
+    "/logo/",
+    # Build artifacts
+    "/build*/",
+    "/external/*/build*/",
+    "/_skbuild/",
+    "*.so",
+    "*.dylib",
+    "*.dll",
+    "*.pyd",
+    "*.egg-info/",
+    "__pycache__/",
+    # Virtual environments
+    "/venv*/",
+    "/.venv*/",
+    "/v3*/",
+    # Dependency managers & pip outputs
+    "/vcpkg/",
+    "/dist/",
+    "/wheelhouse/",
+]
+
+# Slim wheel for Pyodide builds: exclude things the browser playground doesn't need.
+# Set IMGUI_BUNDLE_SLIM_PYODIDE_WHEEL=1 to activate.
+#
+# Excluded:
+#   - demos_cpp/, demos_python/, demos_assets/  (the C++/Python demo folders;
+#     the playground ships its own examples and doesn't load these)
+#   - assets/fonts/latex/                       (~876 KB of LaTeX math fonts;
+#     downloaded lazily from a CDN on first immapp.run(with_latex=True) call,
+#     see bindings/imgui_bundle/_pyodide_latex_fonts.py)
+[[tool.scikit-build.overrides]]
+if.env.IMGUI_BUNDLE_SLIM_PYODIDE_WHEEL = true
+wheel.exclude = [
+    "imgui_bundle/demos_cpp/**",
+    "imgui_bundle/demos_python/**",
+    "imgui_bundle/demos_assets/**",
+    "imgui_bundle/assets/fonts/latex/**",
+]
+
+cmake.version = ">=3.26.1"
+build.verbose = true
+logging.level = "INFO"
+
+
+#####################################
+# Mypy, Ruff and linters
+#####################################
+[tool.isort]
+profile = "black"
+
+[tool.ruff]
+include = ["bindings/imgui_bundle/**/*.py", "bindings/imgui_bundle/**/*.pyi"]
+
+[tool.mypy]
+packages = ["imgui_bundle"]
+disable_error_code = ["attr-defined"]
+warn_return_any = true
+warn_unused_configs = true
+check_untyped_defs = true
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_decorators = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+strict_equality = true
+warn_redundant_casts = true
+disallow_untyped_defs = true
+warn_unused_ignores = false
+# disallow_untyped_calls = true
+
+[[tool.mypy.overrides]]
+module = "imgui_bundle.python_backends.*"
+disallow_untyped_defs = false
+check_untyped_defs = false
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+module = "imgui_bundle.python_backends.python_backends_disabled.*"
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+    "imgui_bundle.demos_python.sandbox.compare_other_libs.*",
+    "imgui_bundle.demos_python.sandbox.compare_wordle.*",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = "imgui_bundle.demos_python.*"
+disable_error_code = ["attr-defined", "no-untyped-def"]
+
+[[tool.mypy.overrides]]
+module = ["OpenGL.*", "glfw.*", "glm"]
+ignore_missing_imports = true
+
+# paramiko (imgui_terminal SSH demo) is untyped; miniaudio and edge_tts (the narrator's voice) and the plotting
+# libraries of the demos are optional, absent on CI; playwright comes from a throwaway environment (api_pictures.py)
+[[tool.mypy.overrides]]
+module = ["paramiko", "miniaudio", "edge_tts", "seaborn", "cartopy.*", "playwright.*"]
+ignore_missing_imports = true
+
+# tiny_nn, julia_points, grok_train, narrator, mandel_web_workers, speed_web_workers: sibling modules of the
+# neural_spiral, julia_map, grokking, mandelbrot_engines and python_speed explorables (imported from their folder,
+# not on mypy's path)
+[[tool.mypy.overrides]]
+module = ["tiny_nn", "julia_points", "grok_train", "narrator", "mandel_web_workers", "speed_web_workers"]
+ignore_missing_imports = true
+
+#####################################
+# Wheels options
+#####################################
+[tool.cibuildwheel]
+build-verbosity = 1
+
+# Target python versions:
+build = ["cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp315-*"]
+
+# Tests : we ignore the python GUI tests here, as they require a display
+# (note: those tests are run in the pip.yml GitHub actions workflows)
+test-requires = ["pytest", "pytest-asyncio", "numpy"]
+test-command = "pytest {project}/tests --ignore={project}/tests/tests_python_gui"
+
+
+#------------------------------------
+# macos wheels options
+#------------------------------------
+[tool.cibuildwheel.macos]
+# identify whether this is a M1 or intel
+before-build = "uname -a"
+# Environment variables
+environment = { MACOSX_DEPLOYMENT_TARGET="14.0" }
+
+# Apple Silicon only — Intel Macs discontinued in 2020, GitHub dropping Intel runners in 2027.
+archs = ["arm64"]
+
+#------------------------------------
+# linux wheels options
+#------------------------------------
+[tool.cibuildwheel.linux]
+skip = ["*i686"]
+
+
+# Install glfw dev packages on manylinux:
+# --------------------------------------
+# https://www.glfw.org/docs/3.3/compile.html#compile_deps
+# https://iscinumpy.dev/post/cibuildwheel-2-2-0/
+# cibuildwheel has added a new platform: musllinux
+# Remember, the manylinux1 image has been in maintenance mode, has no support for Python 3.10,
+# and will be fully retired at the end of 2021.
+#
+# This also means that installing things inside the images can vary even further;
+# * manylinux1 (CentOS 5), manylinux2010 (CentOS 6), and manylinux2014 (CentOS 7) all use yum;
+#     => yum install -y libXcursor-devel libXi-devel libXinerama-devel libXrandr-devel
+# * manylinux_2_24 (Debian 8) uses apt (and is stuck on GCC 6),
+#     => apt install xorg-dev
+# * musllinux_1_1 MUSL based distributions of Linux (like Alpine). uses apk
+#
+# Also, do the equivalent of:
+# sudo apt-get install -y xorg-dev libgl1-mesa-dev libglfw3-dev libglew-dev xvfb
+
+# sudo apt-get install -y libgl1-mesa-dev
+before-all = "yum install -y libXcursor-devel libXi-devel libXinerama-devel libXrandr-devel mesa-libGL-devel"
+[[tool.cibuildwheel.overrides]]
+select = "*-musllinux*"
+before-all = "apk add xorg-server-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev mesa-dev mesa-gl cmake curl bash"
+# musl's loader has no lazy binding: it resolves all symbols at import time. The legacy
+# OpenGL2 python backend is the only code with direct link-time GL symbol references
+# (everything else loads GL at runtime via glad). Disable it so that the musllinux wheel
+# can be imported without requiring system OpenGL libraries.
+environment = { CMAKE_ARGS="-DIMGUI_BUNDLE_PYTHON_DISABLE_OPENGL2=ON" }
+
+#------------------------------------
+# windows wheels options
+#------------------------------------
+[tool.cibuildwheel.windows]
+skip = ["*win32"]
+# Disable the wheel repair step (cibuildwheel >= 4.0.0 runs delvewheel by default).
+# imgui_bundle already vendors glfw3.dll into the package itself (see
+# imgui_bundle_cmake/internal/add_glfw_submodule.cmake) and loads it via
+# _glfw_set_search_path.py. delvewheel does not search inside the wheel by default,
+# so it fails trying to locate glfw3.dll on PATH. We ship a self-contained wheel,
+# so no repair is needed.
+repair-wheel-command = ""
+
+#------------------------------------
+# android wheels
+#------------------------------------
+# Android wheel support is experimental, and available in a separate branch (not officially supported at the moment)
+# See: https://github.com/pthom/imgui_bundle/tree/android-wheel
+# Related PR: https://github.com/pthom/imgui_bundle/pull/438
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Custom Build Configurations
+# ═══════════════════════════════════════════════════════════════════════════
+# You may disable some submodules of imgui_bundle if you do not need them.
+# Common cases are:
+# 1. to disable immvision
+#    Pass -DIMGUI_BUNDLE_WITH_IMMVISION=OFF, e.g.:
+#        CMAKE_ARGS="-DIMGUI_BUNDLE_WITH_IMMVISION=OFF" pip install -v .
+#    or
+#        CMAKE_ARGS="-DIMGUI_BUNDLE_WITH_IMMVISION=OFF" python -m build --wheel
+#    Note: immvision does not use OpenCV (the python bindings never link it).
+#
+# 2. to disable hello_imgui (to avoid the windowing dependencies)
+#   Pass -DIMGUI_BUNDLE_WITH_HELLO_IMGUI=OFF, e.g.:
+#        CMAKE_ARGS="-DIMGUI_BUNDLE_WITH_HELLO_IMGUI=OFF" pip install -v .
+#   If you disable hello_imgui, several dependent modules will be auto-disabled:
+#     immapp, rich_md, im_file_dialog, imgui_tex_inspect, immvision, imgui_test_engine, and the glfw backend.
