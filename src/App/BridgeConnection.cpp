@@ -1,9 +1,12 @@
 #include <Stride/App/BridgeConnection.hpp>
 
+#include <Stride/Diagnostics/Logger.hpp>
+
 #include <Winux/Winux.h>
 
 #include <atomic>
 #include <mutex>
+#include <queue>
 #include <random>
 #include <utility>
 
@@ -15,6 +18,7 @@ struct BridgeConnection::State
     std::unique_ptr<Winux::WebSocketServer> server;
     mutable std::mutex mutex;
     std::vector<Bridge::Protocol::Message> messages;
+    std::queue<Bridge::Protocol::Message> pendingRuntimeEvents;
     Winux::WebSocketClientId clientId;
     std::string token;
     std::string address;
@@ -82,15 +86,28 @@ bool BridgeConnection::Start()
             {
                 if (message.token != state_->token)
                     return;
+                std::queue<Bridge::Protocol::Message> pendingRuntimeEvents;
                 {
                     std::lock_guard lock(state_->mutex);
                     state_->clientId = clientId;
                     state_->messages.push_back({.type = Bridge::Protocol::MessageType::Ready});
+                    state_->connected.store(true, std::memory_order_release);
+                    pendingRuntimeEvents.swap(state_->pendingRuntimeEvents);
                 }
-                state_->connected.store(true, std::memory_order_release);
                 auto ready = Bridge::Protocol::Serialize(
                     {.type = Bridge::Protocol::MessageType::Ready});
                 (void)state_->server->SendAsync(state_->executor, clientId, std::move(ready)).Get();
+                while (!pendingRuntimeEvents.empty())
+                {
+                    const auto pendingEvent =
+                        Bridge::Protocol::Serialize(pendingRuntimeEvents.front());
+                    pendingRuntimeEvents.pop();
+                    const auto sent = state_->server->SendAsync(
+                        state_->executor, clientId, pendingEvent).Get();
+                    if (sent.Failed())
+                        Diagnostics::Error(
+                            "app: could not forward a queued runtime event: ", sent.Message());
+                }
                 return;
             }
 
@@ -151,6 +168,40 @@ bool BridgeConnection::SendExecute(std::uint64_t id, const std::string& source)
     message.type = Bridge::Protocol::MessageType::Execute;
     message.id = id;
     message.source = source;
+    const auto sent = state_->server->SendAsync(
+        state_->executor, clientId, Bridge::Protocol::Serialize(message)).Get();
+    return sent.Succeeded();
+}
+
+bool BridgeConnection::SendRuntimeEvent(const Stride::Runtime::RuntimeEvent& runtimeEvent)
+{
+    Bridge::Protocol::Message message;
+    message.type = Bridge::Protocol::MessageType::RuntimeEvent;
+    switch (runtimeEvent.type)
+    {
+    case Stride::Runtime::RuntimeEventEntireGameSwitched:
+        message.runtimeEventKind = Bridge::Protocol::RuntimeEventKind::EntireGameSwitched;
+        break;
+    case Stride::Runtime::RuntimeEventPlaceIdSwitched:
+        message.runtimeEventKind = Bridge::Protocol::RuntimeEventKind::PlaceIdSwitched;
+        break;
+    default:
+        return false;
+    }
+    message.previousPlaceId = runtimeEvent.previousPlaceId;
+    message.placeId = runtimeEvent.placeId;
+    message.previousUniverseId = runtimeEvent.previousUniverseId;
+    message.universeId = runtimeEvent.universeId;
+    Winux::WebSocketClientId clientId;
+    {
+        std::lock_guard lock(state_->mutex);
+        if (!state_->connected.load(std::memory_order_acquire))
+        {
+            state_->pendingRuntimeEvents.push(std::move(message));
+            return true;
+        }
+        clientId = state_->clientId;
+    }
     const auto sent = state_->server->SendAsync(
         state_->executor, clientId, Bridge::Protocol::Serialize(message)).Get();
     return sent.Succeeded();

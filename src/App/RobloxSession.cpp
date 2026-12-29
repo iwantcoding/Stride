@@ -1,6 +1,7 @@
 #include <Stride/App/RobloxSession.hpp>
 
 #include <Stride/Client/Offsets.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
 
 #include <Winux/Winux.h>
 
@@ -8,9 +9,11 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Stride::App {
@@ -60,6 +63,7 @@ bool RobloxSession::Start(
     const Deployment::InstalledVersion& installedVersion,
     const std::string& bridgeAddress,
     const std::string& bridgeToken,
+    std::function<void(const Stride::Runtime::RuntimeEvent&)> runtimeEventCallback,
     std::string& error)
 {
     if (handle_ != nullptr)
@@ -70,49 +74,63 @@ bool RobloxSession::Start(
     if (!IsUsableVersion(installedVersion.directory / "lib" / "libroblox.so", error))
         return false;
 
-    struct SavedEnvironment
+    auto& rEnvironment = Winux::Get<Winux::Environment>();
+    const std::array<std::wstring, 5> environmentNames{
+        L"LD_PRELOAD", L"LD_LIBRARY_PATH", L"LD_AUDIT",
+        L"STRIDE_BRIDGE_URL", L"STRIDE_BRIDGE_TOKEN"};
+    std::array<std::optional<std::wstring>, 5> savedValues;
+    for (std::size_t index = 0; index < environmentNames.size(); ++index)
     {
-        std::string name;
-        bool present = false;
-        std::string value;
-    };
-    std::array<SavedEnvironment, 5> saved{
-        SavedEnvironment{"LD_PRELOAD"},
-        SavedEnvironment{"LD_LIBRARY_PATH"},
-        SavedEnvironment{"LD_AUDIT"},
-        SavedEnvironment{"STRIDE_BRIDGE_URL"},
-        SavedEnvironment{"STRIDE_BRIDGE_TOKEN"}};
-    for (auto& item : saved)
-    {
-        if (const char* value = std::getenv(item.name.c_str()))
-        {
-            item.present = true;
-            item.value = value;
-        }
+        const auto result = rEnvironment.GetEnv(environmentNames[index]);
+        if (result.Succeeded())
+            savedValues[index] = result.Value();
     }
-    const auto restoreEnvironment = [&saved] {
-        for (const auto& item : saved)
+    const auto restoreEnvironment = [&] {
+        bool restored = true;
+        for (std::size_t index = 0; index < environmentNames.size(); ++index)
         {
-            if (item.present)
-                (void)setenv(item.name.c_str(), item.value.c_str(), 1);
-            else
-                (void)unsetenv(item.name.c_str());
+            const auto result = savedValues[index]
+                ? rEnvironment.SetEnv(environmentNames[index], *savedValues[index])
+                : rEnvironment.UnsetEnv(environmentNames[index]);
+            if (result.Failed())
+            {
+                Diagnostics::Error("runtime: could not restore environment variable ",
+                                   String::ToString(environmentNames[index]), ": ", result.Message());
+                restored = false;
+            }
         }
+        return restored;
     };
-    for (const char* variable : {"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT"})
+    for (const std::wstring& variable : {L"LD_PRELOAD", L"LD_LIBRARY_PATH", L"LD_AUDIT"})
     {
-        if (unsetenv(variable) != 0)
+        const auto result = rEnvironment.UnsetEnv(variable);
+        if (result.Failed())
         {
-            error = std::string("Could not clear runtime loader environment variable: ") + variable;
-            restoreEnvironment();
+            error = "Could not clear runtime loader environment variable: " + result.Message();
+            (void)restoreEnvironment();
             return false;
         }
     }
-    if (setenv("STRIDE_BRIDGE_URL", bridgeAddress.c_str(), 1) != 0 ||
-        setenv("STRIDE_BRIDGE_TOKEN", bridgeToken.c_str(), 1) != 0)
+    const auto wideBridgeAddress = String::FromUtf8(bridgeAddress);
+    const auto wideBridgeToken = String::FromUtf8(bridgeToken);
+    if (wideBridgeAddress.Failed() || wideBridgeToken.Failed())
     {
-        error = "Could not pass bridge connection settings to Roblox.";
-        restoreEnvironment();
+        error = "Could not convert bridge connection settings for the runtime.";
+        (void)restoreEnvironment();
+        return false;
+    }
+    const auto setEnvironment = [&rEnvironment, &error](
+                                    const std::wstring& name,
+                                    const std::wstring& value) {
+        const auto result = rEnvironment.SetEnv(name, value);
+        if (result.Failed())
+            error = "Could not set runtime environment variable: " + result.Message();
+        return !result.Failed();
+    };
+    if (!setEnvironment(L"STRIDE_BRIDGE_URL", wideBridgeAddress.Value()) ||
+        !setEnvironment(L"STRIDE_BRIDGE_TOKEN", wideBridgeToken.Value()))
+    {
+        (void)restoreEnvironment();
         return false;
     }
 
@@ -132,16 +150,54 @@ bool RobloxSession::Start(
     config.apkPath = apkPath.c_str();
     config.dataDir = dataDirectory.c_str();
     config.preloadPath = preloadPath.c_str();
+    fnRuntimeEventCallback_ = std::move(runtimeEventCallback);
+    if (fnRuntimeEventCallback_)
+    {
+        config.eventCallback = [](const Stride::Runtime::RuntimeEvent* pEvent, void* pUserData) {
+            if (pEvent == nullptr)
+            {
+                Diagnostics::Error("runtime: received a null event");
+                return;
+            }
+            if (pEvent->structSize < sizeof(Stride::Runtime::RuntimeEvent))
+            {
+                Diagnostics::Error("runtime: received an incomplete event");
+                return;
+            }
+            if (pEvent->type == Stride::Runtime::RuntimeEventNone)
+                return;
+
+            auto* fnCallback =
+                static_cast<std::function<void(const Stride::Runtime::RuntimeEvent&)>*>(pUserData);
+            if (fnCallback == nullptr || !*fnCallback)
+            {
+                Diagnostics::Error("runtime: event callback is unavailable");
+                return;
+            }
+            Diagnostics::Info("runtime: forwarding event type=", pEvent->type);
+            (*fnCallback)(*pEvent);
+        };
+        config.eventUserData = &fnRuntimeEventCallback_;
+    }
     if (Stride::Runtime::Start(&config, &handle_) != 0)
     {
         const auto* detail = Stride::Runtime::LastError();
         error = "Could not start Roblox runtime: ";
         error += detail != nullptr ? detail : "unknown runtime error";
         handle_ = nullptr;
-        restoreEnvironment();
+        fnRuntimeEventCallback_ = {};
+        (void)restoreEnvironment();
         return false;
     }
-    restoreEnvironment();
+    if (!restoreEnvironment())
+    {
+        error = "Could not restore the process environment after starting Roblox.";
+        (void)Stride::Runtime::Stop(handle_);
+        (void)Stride::Runtime::Release(handle_);
+        handle_ = nullptr;
+        fnRuntimeEventCallback_ = {};
+        return false;
+    }
     return true;
 }
 
@@ -161,6 +217,7 @@ bool RobloxSession::Poll(int& exitCode, std::string& error)
     }
     (void)Stride::Runtime::Release(handle_);
     handle_ = nullptr;
+    fnRuntimeEventCallback_ = {};
     return false;
 }
 
@@ -171,6 +228,7 @@ void RobloxSession::Stop()
     (void)Stride::Runtime::Stop(handle_);
     (void)Stride::Runtime::Release(handle_);
     handle_ = nullptr;
+    fnRuntimeEventCallback_ = {};
 }
 
 bool RobloxSession::Running() const noexcept
