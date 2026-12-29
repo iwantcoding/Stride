@@ -20,17 +20,17 @@ void ApplyTheme(const std::filesystem::path& fontDirectory)
     const auto regularPath = fontDirectory / "NotoSans-Regular.ttf";
     const auto solidIconsPath = fontDirectory / "fa-solid-900.ttf";
     const auto codePath = fontDirectory / "NotoSansMono-Regular.ttf";
-    ImFont* bodyFont = io.Fonts->AddFontFromFileTTF(regularPath.c_str(), 18.0f);
+    ImFont* bodyFont = io.Fonts->AddFontFromFileTTF(regularPath.c_str(), 16.0f);
 
     static constexpr ImWchar iconRange[] = {ICON_MIN_FA, ICON_MAX_FA, 0};
     ImFontConfig iconConfig{};
     iconConfig.MergeMode = true;
     iconConfig.PixelSnapH = true;
     iconConfig.GlyphMinAdvanceX = 20.0f;
-    (void)io.Fonts->AddFontFromFileTTF(solidIconsPath.c_str(), 20.0f, &iconConfig, iconRange);
-    gHeadingFont = io.Fonts->AddFontFromFileTTF(regularPath.c_str(), 23.0f);
+    (void)io.Fonts->AddFontFromFileTTF(solidIconsPath.c_str(), 18.0f, &iconConfig, iconRange);
+    gHeadingFont = io.Fonts->AddFontFromFileTTF(regularPath.c_str(), 21.0f);
 
-    gCodeFont = io.Fonts->AddFontFromFileTTF(codePath.c_str(), 18.0f);
+    gCodeFont = io.Fonts->AddFontFromFileTTF(codePath.c_str(), 16.0f);
     if (bodyFont != nullptr)
         io.FontDefault = bodyFont;
 
@@ -40,9 +40,9 @@ void ApplyTheme(const std::filesystem::path& fontDirectory)
     style.FrameRounding = 6.0f;
     style.PopupRounding = 6.0f;
     style.ScrollbarRounding = 7.0f;
-    style.WindowPadding = ImVec2(14.0f, 12.0f);
-    style.FramePadding = ImVec2(8.0f, 4.0f);
-    style.ItemSpacing = ImVec2(8.0f, 7.0f);
+    style.WindowPadding = ImVec2(12.0f, 10.0f);
+    style.FramePadding = ImVec2(7.0f, 4.0f);
+    style.ItemSpacing = ImVec2(8.0f, 6.0f);
     const auto set = [&style](ImGuiCol index, int r, int g, int b, int a = 255) {
         style.Colors[index] = ImGui::ColorConvertU32ToFloat4(IM_COL32(r, g, b, a));
     };

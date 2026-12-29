@@ -50,13 +50,14 @@ bool VulkanWindow::Initialize()
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
-    state_->nativeWindow = glfwCreateWindow(1180, 600, "Stride", nullptr, nullptr);
+    state_->nativeWindow = glfwCreateWindow(1040, 760, "Stride", nullptr, nullptr);
     if (state_->nativeWindow == nullptr)
     {
         std::cerr << "Could not create the Stride window.\n";
         Shutdown();
         return false;
     }
+    glfwSetWindowSizeLimits(state_->nativeWindow, 860, 600, GLFW_DONT_CARE, GLFW_DONT_CARE);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

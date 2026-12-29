@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace Stride::App::Gui {
 
@@ -21,11 +22,18 @@ struct EditorActions
 
 void SetEditorText(const std::string& text);
 std::string GetEditorText();
+std::string AddTab(std::string title);
+bool CloseTab(std::string_view guid);
 void SetAppIconTexture(std::uint64_t textureId);
 EditorActions DrawEditorPanel(
     bool canExecute,
     bool sessionRunning,
     const char* statusText,
     std::string& output);
+
+void DrawScriptTabs();
+void DrawActiveEditor();
+bool DrawWindowChrome(EditorActions& actions, bool sessionRunning, const char* statusText);
+void ShowHomePage();
 
 }

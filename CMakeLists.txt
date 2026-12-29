@@ -184,6 +184,8 @@ add_executable(Stride
   src/App/BridgeConnection.cpp
   src/App/RobloxSession.cpp
   src/App/Gui/EditorPanel.cpp
+  src/App/Gui/EditorTabs.cpp
+  src/App/Gui/WindowChrome.cpp
   src/App/Gui/Theme.cpp
   src/App/Platform/GlfwInput.cpp
   src/App/Platform/VulkanRenderer.cpp
