@@ -95,7 +95,7 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Miscellaneous/Clipboard.cpp
   src/Bridge/Library/Miscellaneous/Executor.cpp
   src/Bridge/Library/Miscellaneous/Http.cpp
-  src/Bridge/Library/Scripts.cpp
+  src/Bridge/Library/Scripts/Scripts.cpp
   src/Bridge/Library/Reflection.cpp
   src/Bridge/Library/Metatable.cpp
   src/Bridge/Library/Drawing.cpp
@@ -104,6 +104,12 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Closures/Closures.cpp
   src/Bridge/Library/Closures/HookFunction.cpp
   src/Bridge/Library/Closures/Loadstring.cpp
+  src/Bridge/Library/Debug/Debug.cpp
+  src/Bridge/Library/Debug/Constants.cpp
+  src/Bridge/Library/Debug/Upvalues.cpp
+  src/Bridge/Library/Debug/Protos.cpp
+  src/Bridge/Library/Debug/Stack.cpp
+  src/Bridge/Library/Debug/Info.cpp
   src/Client/Runtime/BuildProfile.cpp
   src/Client/Runtime/StateAccess.cpp
   src/Client/Scheduling/Registration.cpp

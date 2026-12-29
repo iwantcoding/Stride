@@ -108,11 +108,36 @@ void SetRegistryHookEntry(
     if (absValueIndex <= 0)
     {
         Client::Runtime::PushNil(libBase, L);
+        Client::Runtime::SetField(libBase, L, -2, key);
+        Client::Runtime::Pop(L, 1);
+        return;
     }
-    else
+
+    if (std::strcmp(tableKey, kHookPinsRegistryKey) == 0)
     {
+        if (Client::Runtime::GetField(libBase, L, -1, key) != Client::Offsets::TValue::Table)
+        {
+            Client::Runtime::Pop(L, 1);
+            Client::Runtime::CreateTable(libBase, L, 2, 0);
+            Client::Runtime::PushValue(libBase, L, -1);
+            Client::Runtime::SetField(libBase, L, -3, key);
+        }
+
+        // Keep prior pins alive until restorefunction so an active trampoline cannot be GC'd mid-call.
+        int count = 0;
+        Client::Runtime::PushNil(libBase, L);
+        while (Client::Runtime::Next(libBase, L, -2) != 0)
+        {
+            ++count;
+            Client::Runtime::Pop(L, 1);
+        }
         Client::Runtime::PushValue(libBase, L, absValueIndex);
+        Client::Runtime::RawSetI(libBase, L, -2, count + 1);
+        Client::Runtime::Pop(L, 2);
+        return;
     }
+
+    Client::Runtime::PushValue(libBase, L, absValueIndex);
     Client::Runtime::SetField(libBase, L, -2, key);
     Client::Runtime::Pop(L, 1);
 }

@@ -41,7 +41,9 @@ inline constexpr std::uintptr_t Upvalues = 0x30;
 }
 
 namespace CallInfo {
+inline constexpr std::uintptr_t Base = 0x0;
 inline constexpr std::uintptr_t Func = 0x10;
+inline constexpr std::uintptr_t Top = 0x18;
 inline constexpr std::uintptr_t Stride = 0x30;
 }
 
@@ -126,6 +128,7 @@ inline constexpr std::int32_t String = Table - 1;
 inline constexpr std::int32_t Function = 7;
 inline constexpr std::int32_t Userdata = 8;
 inline constexpr std::int32_t Object = 12;
+inline constexpr std::int32_t Upval = 15;
 }
 
 namespace LuauUserdata {
@@ -145,10 +148,35 @@ inline constexpr std::uintptr_t Uprefs = 0x20;
 
 namespace LuauPrototype {
 inline constexpr std::uintptr_t MaxStackSize = 0x3;
+inline constexpr std::uintptr_t NumParams = 0x4;
+inline constexpr std::uintptr_t IsVararg = 0x5;
+inline constexpr std::uintptr_t NuPs = 0x6;
+inline constexpr std::uintptr_t Source = 0x8;
 inline constexpr std::uintptr_t Userdata = 0x28;
+inline constexpr std::uintptr_t DebugName = 0x48;
 inline constexpr std::uintptr_t Constants = 0x60;
 inline constexpr std::uintptr_t ChildPrototypes = 0x90;
 inline constexpr std::uintptr_t SizeChildPrototypes = 0x9C;
+inline constexpr std::uintptr_t SizeConstants = 0xA8;
+inline constexpr std::uintptr_t LineDefined = 0xB0;
+}
+
+namespace UpVal {
+inline constexpr std::uintptr_t V = 0x8;
+}
+
+namespace LuaDebug {
+inline constexpr std::uintptr_t Name = 0x00;
+inline constexpr std::uintptr_t ShortSrc = 0x08;
+inline constexpr std::uintptr_t Source = 0x10;
+inline constexpr std::uintptr_t What = 0x18;
+inline constexpr std::uintptr_t LineDefined = 0x28;
+inline constexpr std::uintptr_t CurrentLine = 0x34;
+inline constexpr std::uintptr_t IsVararg = 0x38;
+inline constexpr std::uintptr_t NParams = 0x39;
+inline constexpr std::uintptr_t NUpvals = 0x3A;
+inline constexpr std::uintptr_t ShortSrcBuf = 0x3B;
+inline constexpr std::size_t StructSize = 320;
 }
 
 namespace RobloxExtraSpace {

@@ -28,6 +28,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     RegisterReflection(env);
     RegisterMetatable(env);
     RegisterClosures(env);
+    RegisterDebug(env);
     RegisterDrawing(env);
 }
 

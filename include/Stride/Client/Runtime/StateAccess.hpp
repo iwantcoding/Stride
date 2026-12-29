@@ -2,6 +2,7 @@
 
 #include <Stride/Client/Functions.hpp>
 #include <Stride/Client/Offsets.hpp>
+#include <Stride/Client/Runtime/Structs.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -142,5 +143,9 @@ bool SetThreadCapabilities(
     std::uint64_t capabilities,
     std::uintptr_t libBase = 0);
 bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* capabilities);
+
+bool PushTValue(std::uintptr_t libBase, void* thread, const Luau::TValue& value);
+bool TryReadTValue(void* thread, int idx, Luau::TValue& outValue);
+int GetInfo(std::uintptr_t libBase, void* thread, int level, const char* what, void* ar);
 
 }

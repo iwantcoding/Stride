@@ -239,22 +239,24 @@ bool DecodeProtectedBytecode(std::string_view wrapped, std::string& bytecode)
     return !bytecode.empty();
 }
 
-int GetScriptBytecode(void* L)
+bool TryReadProtectedScriptBytecode(
+    void* L,
+    std::string& outBytecode,
+    std::string_view callerName,
+    std::string& outError)
 {
-    const std::uintptr_t libBase = GetLibBase();
     std::uintptr_t sourceAddress = 0;
     if (!GetScriptSourceAddress(L, sourceAddress))
     {
-        Diagnostics::Error("getscriptbytecode: expected a Script, LocalScript, or ModuleScript");
-        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+        outError = std::string(callerName) + ": expected a Script, LocalScript, or ModuleScript";
+        return false;
     }
 
     const auto owner = *reinterpret_cast<const std::uintptr_t*>(
         sourceAddress + Client::Offsets::ByteCode::Owner);
     if (!IsUserPointer(owner))
     {
-        Diagnostics::Debug("getscriptbytecode: owner pointer is null/invalid");
-        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+        return false;
     }
 
     std::optional<std::string_view> wrapped;
@@ -291,21 +293,34 @@ int GetScriptBytecode(void* L)
 
     if (!wrapped)
     {
-        Diagnostics::Error(
-            "getscriptbytecode: failed to read the script bytecode payload (external=",
-            isExternal,
-            ")");
-        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+        outError = std::string(callerName) + ": failed to read the script bytecode payload";
+        return false;
     }
     if (wrapped->empty())
     {
-        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+        return false;
     }
 
-    std::string bytecode;
-    if (!DecodeProtectedBytecode(*wrapped, bytecode))
+    if (!DecodeProtectedBytecode(*wrapped, outBytecode))
     {
-        Diagnostics::Error("getscriptbytecode: unsupported or invalid protected bytecode payload");
+        outError = std::string(callerName) + ": unsupported or invalid protected bytecode payload";
+        return false;
+    }
+
+    return true;
+}
+
+int GetScriptBytecode(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    std::string bytecode;
+    std::string error;
+    if (!TryReadProtectedScriptBytecode(L, bytecode, "getscriptbytecode", error))
+    {
+        if (!error.empty())
+        {
+            Diagnostics::Error(error);
+        }
         return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
     }
 
@@ -315,24 +330,44 @@ int GetScriptBytecode(void* L)
         Diagnostics::Debug("getscriptbytecode: opcode decode skipped (size=", bytecode.size(), ")");
     }
 
-    // counts as spoofed if we do this
-    /*
-    if (static_cast<std::uint8_t>(bytecode[0]) > 6)
-    {
-        bytecode[0] = 6;
-    }
-    */
-
-    Diagnostics::Debug(
-        "getscriptbytecode: ok external=",
-        isExternal,
-        " wrapped=",
-        wrapped->size(),
-        " decoded=",
-        bytecode.size(),
-        " version=",
-        static_cast<unsigned int>(static_cast<unsigned char>(bytecode[0])));
     Client::Runtime::PushLString(libBase, L, bytecode.data(), bytecode.size());
+    return 1;
+}
+
+int GetScriptClosure(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    std::string bytecode;
+    std::string error;
+    if (!TryReadProtectedScriptBytecode(L, bytecode, "getscriptclosure", error))
+    {
+        if (!error.empty())
+        {
+            Client::Runtime::PushLString(libBase, L, error.data(), error.size());
+            return Client::Runtime::kThrowErrorSentinel;
+        }
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const int loadStatus = Client::Runtime::LoadBytecode(
+        libBase,
+        L,
+        "getscriptclosure",
+        bytecode.data(),
+        bytecode.size(),
+        Client::Runtime::kGlobalsIndex);
+    if (loadStatus != 0)
+    {
+        Client::Runtime::Pop(L, 1);
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const std::uint64_t* callerCapabilities = nullptr;
+    if (Client::Runtime::TryGetCallerCapabilities(L, callerCapabilities))
+    {
+        Client::Runtime::SetTopClosureCapabilities(L, -1, callerCapabilities);
+    }
+
     return 1;
 }
 
@@ -608,41 +643,57 @@ int GetGc(void* L)
         }
     }
 
+    std::vector<GcObjectEntry> entries;
+    std::string error;
+    if (!TryCollectGcObjects(L, includeTables, entries, error))
+    {
+        return ThrowScriptError(libBase, L, error);
+    }
+
+    Client::Runtime::CreateTable(libBase, L, static_cast<int>(entries.size()), 0);
+
+    int arrayIndex = 1;
+    for (const auto& entry : entries)
+    {
+        Client::Runtime::PushGcObject(L, entry.object, entry.valueType);
+        Client::Runtime::RawSetI(libBase, L, -2, arrayIndex++);
+    }
+    Diagnostics::Debug("getgc: done count=", arrayIndex - 1);
+    return 1;
+}
+
+}
+
+bool TryCollectGcObjects(
+    void* L,
+    bool includeTables,
+    std::vector<GcObjectEntry>& outEntries,
+    std::string& outError)
+{
+    outEntries.clear();
+    if (L == nullptr)
+    {
+        outError = "getgc: invalid state";
+        return false;
+    }
+
     const auto currentState = reinterpret_cast<std::uintptr_t>(L);
     const auto currentGlobal = *reinterpret_cast<const std::uintptr_t*>(
         currentState + Client::Offsets::LuaState::GlobalState);
     if (!IsUserPointer(currentGlobal))
     {
-        return ThrowScriptError(libBase, L, "getgc: invalid global state");
+        outError = "getgc: invalid global state";
+        return false;
     }
 
     const auto currentWhite = *reinterpret_cast<const std::uint8_t*>(
         currentGlobal + Client::Offsets::GlobalState::CurrentWhite);
     const std::uint8_t otherWhite = static_cast<std::uint8_t>(currentWhite ^ 3U);
 
-    Diagnostics::Debug(
-        "getgc: enter L=",
-        Diagnostics::Hex(currentState),
-        " global=",
-        Diagnostics::Hex(currentGlobal),
-        " includeTables=",
-        includeTables ? "true" : "false",
-        " currentWhite=",
-        static_cast<int>(currentWhite));
-
-    struct GcEntry
-    {
-        std::uintptr_t object;
-        std::int32_t valueType;
-    };
-    std::vector<GcEntry> entries;
-
-    std::size_t pageCount = 0;
     auto page = *reinterpret_cast<const std::uintptr_t*>(
         currentGlobal + Client::Offsets::GlobalState::AllGcPages);
     while (IsUserPointer(page))
     {
-        ++pageCount;
         const auto nextPage = *reinterpret_cast<const std::uintptr_t*>(
             page + Client::Offsets::LuaPage::ListNext);
         const auto pageSize = *reinterpret_cast<const std::int32_t*>(
@@ -712,7 +763,7 @@ int GetGc(void* L)
                             continue;
                         }
 
-                        entries.push_back(GcEntry{pos, pushType});
+                        outEntries.push_back(GcObjectEntry{pos, pushType});
                     }
                 }
             }
@@ -721,29 +772,13 @@ int GetGc(void* L)
         page = nextPage;
     }
 
-    Diagnostics::Debug(
-        "getgc: collected entries=",
-        entries.size(),
-        " across pages=",
-        pageCount);
-
-    Client::Runtime::CreateTable(libBase, L, static_cast<int>(entries.size()), 0);
-
-    int arrayIndex = 1;
-    for (const auto& entry : entries)
-    {
-        Client::Runtime::PushGcObject(L, entry.object, entry.valueType);
-        Client::Runtime::RawSetI(libBase, L, -2, arrayIndex++);
-    }
-    Diagnostics::Debug("getgc: done count=", arrayIndex - 1);
-    return 1;
-}
-
+    return true;
 }
 
 void RegisterScripts(Execution::Environment& env)
 {
     env.RegisterFunction("getscriptbytecode", &GetScriptBytecode);
+    env.RegisterFunction("getscriptclosure", &GetScriptClosure);
     env.RegisterFunction("getsenv", &GetSenv);
     env.RegisterFunction("getcallingscript", &GetCallingScript);
     env.RegisterFunction("getgc", &GetGc);

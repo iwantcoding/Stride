@@ -1395,4 +1395,66 @@ bool SetTopClosureCapabilities(void* thread, int index, const std::uint64_t* cap
     return true;
 }
 
+bool PushTValue(std::uintptr_t libBase, void* thread, const Luau::TValue& value)
+{
+    if (thread == nullptr || libBase == 0)
+    {
+        return false;
+    }
+
+    if (!PushNil(libBase, thread))
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto top = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Top);
+    if (top < 0x10000 + sizeof(Luau::TValue))
+    {
+        return false;
+    }
+
+    *reinterpret_cast<Luau::TValue*>(top - sizeof(Luau::TValue)) = value;
+    return true;
+}
+
+bool TryReadTValue(void* thread, int idx, Luau::TValue& outValue)
+{
+    if (thread == nullptr)
+    {
+        return false;
+    }
+
+    const int topCount = GetTop(thread);
+    const int absIdx = idx > 0 ? idx : topCount + idx + 1;
+    if (absIdx <= 0 || absIdx > topCount)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    if (base < 0x10000)
+    {
+        return false;
+    }
+
+    outValue = *reinterpret_cast<const Luau::TValue*>(
+        base + static_cast<std::uintptr_t>(absIdx - 1) * sizeof(Luau::TValue));
+    return true;
+}
+
+int GetInfo(std::uintptr_t libBase, void* thread, int level, const char* what, void* ar)
+{
+    if (libBase == 0 || thread == nullptr || what == nullptr || ar == nullptr)
+    {
+        return 0;
+    }
+
+    const auto fn = Functions::Resolve<Functions::LuaGetInfoFn>(
+        libBase,
+        Functions::Luau::lua_getinfo);
+    return fn(thread, level, what, ar);
+}
+
 }
