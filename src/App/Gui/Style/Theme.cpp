@@ -1,4 +1,4 @@
-#include <Stride/App/Gui/Theme.hpp>
+#include <Stride/App/Gui/Style/Theme.hpp>
 
 #include <imgui.h>
 

@@ -1,5 +1,5 @@
-#include <Stride/App/Gui/EditorPanel.hpp>
-#include <Stride/App/Gui/Theme.hpp>
+#include <Stride/App/Gui/Editor/EditorPanel.hpp>
+#include <Stride/App/Gui/Style/Theme.hpp>
 
 #include <UI/Icons/ImGuiFontAwesome6.h>
 #include <imgui.h>

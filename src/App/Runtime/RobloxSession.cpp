@@ -1,4 +1,4 @@
-#include <Stride/App/RobloxSession.hpp>
+#include <Stride/App/Runtime/RobloxSession.hpp>
 
 #include <Stride/Client/Offsets.hpp>
 #include <Stride/Diagnostics/Logger.hpp>

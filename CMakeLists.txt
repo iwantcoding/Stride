@@ -179,15 +179,15 @@ set_target_properties(StridePreload PROPERTIES
 )
 
 add_executable(Stride
-  src/App/Main.cpp
-  src/App/Launcher.cpp
-  src/App/Application.cpp
-  src/App/BridgeConnection.cpp
-  src/App/RobloxSession.cpp
-  src/App/Gui/EditorPanel.cpp
-  src/App/Gui/EditorTabs.cpp
-  src/App/Gui/WindowChrome.cpp
-  src/App/Gui/Theme.cpp
+  src/App/Core/Main.cpp
+  src/App/Core/Launcher.cpp
+  src/App/Core/Application.cpp
+  src/App/Bridge/BridgeConnection.cpp
+  src/App/Runtime/RobloxSession.cpp
+  src/App/Gui/Editor/EditorPanel.cpp
+  src/App/Gui/Editor/EditorTabs.cpp
+  src/App/Gui/Window/WindowChrome.cpp
+  src/App/Gui/Style/Theme.cpp
   src/App/Platform/GlfwInput.cpp
   src/App/Platform/VulkanRenderer.cpp
   src/App/Platform/VulkanWindow.cpp

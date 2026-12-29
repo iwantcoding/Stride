@@ -1,4 +1,4 @@
-#include <Stride/App/Launcher.hpp>
+#include <Stride/App/Core/Launcher.hpp>
 
 #include <Winux/Winux.h>
 

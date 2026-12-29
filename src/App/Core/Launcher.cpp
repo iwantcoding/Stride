@@ -1,6 +1,6 @@
-#include <Stride/App/Launcher.hpp>
+#include <Stride/App/Core/Launcher.hpp>
 
-#include <Stride/App/Application.hpp>
+#include <Stride/App/Core/Application.hpp>
 #include <Stride/Deployment/Deployment.hpp>
 #include <Stride/Storage/Paths.hpp>
 

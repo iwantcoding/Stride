@@ -1,4 +1,4 @@
-#include <Stride/App/BridgeConnection.hpp>
+#include <Stride/App/Bridge/BridgeConnection.hpp>
 
 #include <Stride/Diagnostics/Logger.hpp>
 

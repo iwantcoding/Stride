@@ -1,10 +1,10 @@
-#include <Stride/App/Application.hpp>
+#include <Stride/App/Core/Application.hpp>
 
-#include <Stride/App/BridgeConnection.hpp>
-#include <Stride/App/Gui/EditorPanel.hpp>
-#include <Stride/App/Gui/Theme.hpp>
+#include <Stride/App/Bridge/BridgeConnection.hpp>
+#include <Stride/App/Gui/Editor/EditorPanel.hpp>
+#include <Stride/App/Gui/Style/Theme.hpp>
 #include <Stride/App/Platform/VulkanWindow.hpp>
-#include <Stride/App/RobloxSession.hpp>
+#include <Stride/App/Runtime/RobloxSession.hpp>
 
 #include <iostream>
 #include <chrono>
