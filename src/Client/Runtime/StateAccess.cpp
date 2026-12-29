@@ -723,12 +723,93 @@ void* NewUserdataTagged(std::uintptr_t libBase, void* thread, std::size_t size, 
     return newUserdata(thread, size, tag);
 }
 
+void* NewUserdataTaggedWithMetatable(std::uintptr_t libBase, void* thread, std::size_t size, int tag)
+{
+    const auto newUserdata = Functions::Resolve<Functions::LuaNewUserdataTaggedWithMetatableFn>(
+        libBase,
+        Functions::Luau::lua_newuserdatataggedwithmetatable);
+    return newUserdata(thread, size, tag);
+}
+
 void* ToUserdata(std::uintptr_t libBase, void* thread, int idx)
 {
     const auto toUserdata = Functions::Resolve<Functions::LuaToUserdataFn>(
         libBase,
         Functions::Luau::lua_touserdata);
     return toUserdata(thread, idx);
+}
+
+bool TryGetInstanceUserdata(
+    std::uintptr_t libBase,
+    void* thread,
+    int idx,
+    InstanceUserdataRef& outRef)
+{
+    outRef = {};
+    if (libBase == 0 || thread == nullptr)
+    {
+        return false;
+    }
+
+    const int top = GetTop(thread);
+    const int absIdx = idx > 0 ? idx : top + idx + 1;
+    if (absIdx <= 0 || absIdx > top)
+    {
+        return false;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(state + Offsets::LuaState::Base);
+    if (base < 0x10000)
+    {
+        return false;
+    }
+
+    const auto slot = base + static_cast<std::uintptr_t>(absIdx - 1) * sizeof(Luau::TValue);
+    if (*reinterpret_cast<const std::int32_t*>(slot + Offsets::TValue::Type) !=
+        Offsets::TValue::Userdata)
+    {
+        return false;
+    }
+
+    const auto udata = *reinterpret_cast<const std::uintptr_t*>(slot);
+    if (udata < 0x10000)
+    {
+        return false;
+    }
+
+    const auto expectedTag = *reinterpret_cast<const std::int32_t*>(
+        libBase + Offsets::Instance::UserdataTag);
+    if (expectedTag < 0 || expectedTag > 255)
+    {
+        return false;
+    }
+
+    const auto actualTag = *reinterpret_cast<const std::uint8_t*>(
+        udata + Offsets::LuauUserdata::Tag);
+    if (actualTag != static_cast<std::uint8_t>(expectedTag))
+    {
+        return false;
+    }
+
+    const auto dataAddr = udata + Offsets::LuauUserdata::Data;
+    const auto instance = *reinterpret_cast<const std::uintptr_t*>(dataAddr);
+    const auto controlBlock = *reinterpret_cast<const std::uintptr_t*>(
+        dataAddr + sizeof(std::uintptr_t));
+    if (instance < 0x10000 ||
+        *reinterpret_cast<const std::uintptr_t*>(instance + Offsets::Instance::This) != instance)
+    {
+        return false;
+    }
+    if (controlBlock != 0 && controlBlock < 0x10000)
+    {
+        return false;
+    }
+
+    outRef.instance = instance;
+    outRef.controlBlock = controlBlock;
+    outRef.tag = expectedTag;
+    return true;
 }
 
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n)

@@ -62,6 +62,7 @@ inline constexpr std::uintptr_t ClassDescriptor = 0x18;
 inline constexpr std::uintptr_t Parent = 0x60;
 inline constexpr std::uintptr_t Name = 0x68;
 inline constexpr std::uintptr_t Children = 0x70;
+inline constexpr std::uintptr_t UserdataTag = 0x758A2E8;
 }
 
 namespace LuaTable {
@@ -134,6 +135,8 @@ inline constexpr std::int32_t Upval = 15;
 namespace LuauUserdata {
 inline constexpr std::uintptr_t Tag = 0x3;
 inline constexpr std::uintptr_t Data = 0x10;
+inline constexpr std::size_t SharedInstanceSize = 0x10;
+inline constexpr std::uintptr_t SharedPtrStrongRefCount = 0x8;
 }
 
 namespace LuauString {

@@ -106,8 +106,21 @@ bool PushCallerEnvironment(void* thread);
 bool TryGetCallerCapabilities(void* thread, const std::uint64_t*& capabilities);
 bool PushNil(std::uintptr_t libBase, void* thread);
 void CreateTable(std::uintptr_t libBase, void* thread, int narr, int nrec);
+struct InstanceUserdataRef
+{
+    std::uintptr_t instance = 0;
+    std::uintptr_t controlBlock = 0;
+    std::int32_t tag = 0;
+};
+
 void* NewUserdataTagged(std::uintptr_t libBase, void* thread, std::size_t size, int tag = 0);
+void* NewUserdataTaggedWithMetatable(std::uintptr_t libBase, void* thread, std::size_t size, int tag);
 void* ToUserdata(std::uintptr_t libBase, void* thread, int idx);
+bool TryGetInstanceUserdata(
+    std::uintptr_t libBase,
+    void* thread,
+    int idx,
+    InstanceUserdataRef& outRef);
 void RawSetI(std::uintptr_t libBase, void* thread, int idx, int n);
 int SetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
 int GetMetaTable(std::uintptr_t libBase, void* thread, int objIndex);
