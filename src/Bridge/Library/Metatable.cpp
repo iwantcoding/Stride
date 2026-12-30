@@ -11,6 +11,10 @@ namespace Stride::Bridge::Library {
 
 namespace {
 
+constexpr std::uintptr_t kMinUserAddress = 0x10000;
+constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
+constexpr std::uint32_t kMaxNamecallMethodLength = 4096;
+
 int ThrowMetatableError(std::uintptr_t libBase, void* L, std::string_view message)
 {
     Client::Runtime::PushLString(libBase, L, message.data(), message.size());
@@ -173,6 +177,53 @@ int HookMetamethod(void* L)
     return 1;
 }
 
+int GetNamecallMethod(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (libBase == 0 || L == nullptr)
+    {
+        return 0;
+    }
+
+    const auto state = reinterpret_cast<std::uintptr_t>(L);
+    if (state < kMinUserAddress ||
+        state > kMaxUserAddress - Client::Offsets::LuaState::Namecall)
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const auto namecall = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Namecall);
+    if (namecall < kMinUserAddress ||
+        namecall > kMaxUserAddress - Client::Offsets::LuauString::Content)
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const auto gcType = *reinterpret_cast<const std::uint8_t*>(
+        namecall + Client::Offsets::Closure::Tt);
+    if (gcType != static_cast<std::uint8_t>(Client::Offsets::TValue::String))
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    const auto length = *reinterpret_cast<const std::uint32_t*>(
+        namecall + Client::Offsets::LuauString::Length);
+    const auto content = namecall + Client::Offsets::LuauString::Content;
+    if (length > kMaxNamecallMethodLength ||
+        (length > 0 && length - 1 > kMaxUserAddress - content))
+    {
+        return Client::Runtime::PushNil(libBase, L) ? 1 : 0;
+    }
+
+    Client::Runtime::PushLString(
+        libBase,
+        L,
+        reinterpret_cast<const char*>(content),
+        length);
+    return 1;
+}
+
 }
 
 bool TryPushRawMetatable(std::uintptr_t libBase, void* L, int objectIndex)
@@ -234,6 +285,7 @@ void RegisterMetatable(Execution::Environment& env)
     env.RegisterFunction("setreadonly", &SetReadOnly);
     env.RegisterFunction("isreadonly", &IsReadOnly);
     env.RegisterFunction("hookmetamethod", &HookMetamethod);
+    env.RegisterFunction("getnamecallmethod", &GetNamecallMethod);
 }
 
 }

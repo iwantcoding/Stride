@@ -33,6 +33,11 @@ bool TryHookClosure(
     int hookIndex,
     std::string_view callerName,
     std::string& outError);
+void PropagateClonedClosureHook(
+    std::uintptr_t libBase,
+    void* L,
+    std::uintptr_t sourceClosure,
+    std::uintptr_t clonedClosure);
 
 void RegisterExecutor(Execution::Environment& env);
 void RegisterClipboard(Execution::Environment& env);

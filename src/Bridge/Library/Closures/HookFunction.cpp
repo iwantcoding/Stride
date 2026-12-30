@@ -318,6 +318,23 @@ bool BuildLuauHookTrampoline(
     return true;
 }
 
+int HookedCClosureMissingError(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (libBase == 0 || L == nullptr)
+    {
+        return 0;
+    }
+
+    constexpr std::string_view message = "hookfunction: missing hooked C closure target";
+    Client::Runtime::PushLString(libBase, L, message.data(), message.size());
+    const auto luaError = Client::Functions::Resolve<void (*)(void*)>(
+        libBase,
+        Client::Functions::Luau::lua_error);
+    luaError(L);
+    return 0;
+}
+
 }
 
 extern "C" std::uintptr_t StridePrepareHookedCClosureCall(void* L, int* outNargs)
@@ -338,6 +355,12 @@ extern "C" std::uintptr_t StridePrepareHookedCClosureCall(void* L, int* outNargs
         {
             hookClosure = it->second;
         }
+    }
+
+    if (hookClosure < kMinUserAddress)
+    {
+        *outNargs = 0;
+        return reinterpret_cast<std::uintptr_t>(&HookedCClosureMissingError);
     }
 
     const int nargs = Client::Runtime::GetTop(L);
@@ -481,6 +504,8 @@ bool TryHookClosure(
         return false;
     }
     const int oldCloneIndex = Client::Runtime::GetTop(L);
+    const std::uintptr_t oldCloneClosure = GetStackClosureAddress(L, oldCloneIndex);
+    PropagateClonedClosureHook(libBase, L, targetClosure, oldCloneClosure);
 
     bool isFirstHook = false;
     std::uint8_t targetCapacity = 0;
@@ -537,11 +562,14 @@ bool TryHookClosure(
     }
     else if (hookIsC && hookNUpvalues <= targetCapacity)
     {
-        std::lock_guard lock(gHookStateMutex);
-        gHookedCTargets.erase(targetClosure);
+        {
+            std::lock_guard lock(gHookStateMutex);
+            gHookedCTargets.erase(targetClosure);
+        }
         const OriginalClosureSnapshot hookSnapshot = CaptureClosureSnapshot(hookClosure, true);
         RestoreClosureSnapshot(targetClosure, hookSnapshot);
         SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, absHook);
+        PropagateClonedClosureHook(libBase, L, hookClosure, targetClosure);
     }
     else
     {
@@ -561,6 +589,42 @@ bool TryHookClosure(
     }
 
     return true;
+}
+
+void PropagateClonedClosureHook(
+    std::uintptr_t libBase,
+    void* L,
+    std::uintptr_t sourceClosure,
+    std::uintptr_t clonedClosure)
+{
+    if (libBase == 0 ||
+        L == nullptr ||
+        sourceClosure < kMinUserAddress ||
+        clonedClosure < kMinUserAddress)
+    {
+        return;
+    }
+
+    std::uintptr_t hookedTarget = 0;
+    {
+        std::lock_guard lock(gHookStateMutex);
+        const auto it = gHookedCTargets.find(sourceClosure);
+        if (it == gHookedCTargets.end())
+        {
+            return;
+        }
+        hookedTarget = it->second;
+        if (hookedTarget < kMinUserAddress)
+        {
+            return;
+        }
+        gHookedCTargets[clonedClosure] = hookedTarget;
+    }
+
+    // Pin the forwarded hook closure under the clone so unhooking the original cannot GC it.
+    Client::Runtime::PushGcObject(L, hookedTarget, Client::Offsets::TValue::Function);
+    SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, clonedClosure, -1);
+    Client::Runtime::Pop(L, 1);
 }
 
 }

@@ -133,12 +133,20 @@ int NewCClosure(void* L)
 int CloneFunction(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
+    Client::Runtime::Luau::TValue sourceValue{};
+    const bool hasSource = Client::Runtime::TryReadTValue(L, 1, sourceValue);
     if (!Client::Runtime::TryCloneClosure(libBase, L, 1))
     {
         constexpr std::string_view message =
             "bad argument #1 to 'clonefunction' (function expected)";
         Client::Runtime::PushLString(libBase, L, message.data(), message.size());
         return Client::Runtime::kThrowErrorSentinel;
+    }
+
+    Client::Runtime::Luau::TValue clonedValue{};
+    if (hasSource && Client::Runtime::TryReadTValue(L, -1, clonedValue))
+    {
+        PropagateClonedClosureHook(libBase, L, sourceValue.value, clonedValue.value);
     }
     return 1;
 }
