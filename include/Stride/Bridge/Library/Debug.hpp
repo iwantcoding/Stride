@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace Stride::Bridge::Library::DebugDetail {
+namespace Stride::Bridge::Library::Debug {
 
 inline constexpr std::uintptr_t kMinUserAddress = 0x10000;
 inline constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;

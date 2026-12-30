@@ -10,7 +10,7 @@
 #include <limits>
 #include <string>
 
-namespace Stride::Bridge::Library::DebugDetail {
+namespace Stride::Bridge::Library::Debug {
 
 bool IsUserPointer(std::uintptr_t pointer) noexcept
 {
@@ -293,7 +293,7 @@ namespace Stride::Bridge::Library {
 
 void RegisterDebug(Execution::Environment& env)
 {
-    env.RegisterInitializer(&DebugDetail::InitializeDebugNamespace);
+    env.RegisterInitializer(&Debug::InitializeDebugNamespace);
 }
 
 }

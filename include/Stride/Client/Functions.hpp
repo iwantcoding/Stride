@@ -52,6 +52,13 @@ using GetThreadIdentityContextFn = std::uintptr_t (*)(void* key, int flag);
 using IdentityToBasicCapabilitiesFn = std::uint64_t (*)(const std::int32_t* identity);
 using GetLockThreadIdFn = std::uintptr_t (*)();
 using JobStepFn = std::uintptr_t (*)(void* job, void* stats);
+using EventConnectFn = int (*)(void* L);
+using ConnectionDisconnectFn = void (*)(void* connectionData);
+using LuaToVariantFn = std::uint8_t (*)(void* L, int idx, void* outVariant, std::uint8_t ignoreNil);
+using GetNullTypeFn = void* (*)();
+using TryAddStrongRefFn = std::uintptr_t (*)(std::uintptr_t controlBlock);
+using ReleaseWeakRefFn = void (*)(std::uintptr_t controlBlock);
+using DynamicCastFn = std::uintptr_t (*)(std::uintptr_t ptr, std::uintptr_t srcTypeInfo, std::uintptr_t dstTypeInfo, std::uintptr_t src2DstOffset);
 
 namespace Luau {
 inline constexpr std::uintptr_t lua_newthread = 0x2452F1C;
@@ -92,6 +99,15 @@ inline constexpr std::uintptr_t GetThreadIdentityContext = 0x2C88C00;
 inline constexpr std::uintptr_t ThreadIdentityContextKey = 0x74B72A8;
 inline constexpr std::uintptr_t IdentityToBasicCapabilities = 0x219A6EC;
 inline constexpr std::uintptr_t GetLockThreadId = 0x2C88EC0;
+inline constexpr std::uintptr_t EventConnect = 0x24CE966;
+inline constexpr std::uintptr_t ConnectionDisconnect = 0x25CE282;
+inline constexpr std::uintptr_t LuaToVariant = 0x245EAAA;
+inline constexpr std::uintptr_t GetNullType = 0x1BBEEF8;
+inline constexpr std::uintptr_t TryAddStrongRef = 0x2C9EE50;
+inline constexpr std::uintptr_t ReleaseWeakRef = 0x2C9EE20;
+inline constexpr std::uintptr_t DynamicCast = 0x2CD3A70;
+inline constexpr std::uintptr_t RttiEventSource = 0x6F086C8;
+inline constexpr std::uintptr_t RttiInstance = 0x6F05528;
 }
 
 template <typename Fn>

@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace Stride::Bridge::Library::DebugDetail {
+namespace Stride::Bridge::Library::Debug {
 
 namespace {
 

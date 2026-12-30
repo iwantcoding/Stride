@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace Stride::Bridge::Library::DebugDetail {
+namespace Stride::Bridge::Library::Debug {
 
 namespace {
 

@@ -141,6 +141,10 @@ add_library(StridePreload SHARED
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
   src/Bridge/Library/Instances.cpp
+  src/Bridge/Library/Signals/Connections.cpp
+  src/Bridge/Library/Signals/FireSignal.cpp
+  src/Bridge/Library/Signals/ReplicateSignal.cpp
+  src/Bridge/Library/Signals/Signals.cpp
   src/Bridge/Library/Encoding.cpp
   src/Bridge/Library/Miscellaneous/Clipboard.cpp
   src/Bridge/Library/Miscellaneous/Executor.cpp

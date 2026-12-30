@@ -97,6 +97,7 @@ inline constexpr std::uint8_t ThreadGcType = 9;
 
 namespace GlobalState {
 inline constexpr std::uintptr_t CurrentWhite = 0x2A;
+inline constexpr std::uintptr_t VmBoundary = 0xA8;
 inline constexpr std::uintptr_t AllGcPages = 0x330;
 inline constexpr std::uintptr_t UdataDirect = 0x930;
 inline constexpr std::uintptr_t UdataDirectStride = 0x48;
@@ -208,7 +209,89 @@ inline constexpr std::uintptr_t ResumeContext = 0xC38;
 
 namespace LiveThreadRef {
 inline constexpr std::uintptr_t Thread = 0x28;
+inline constexpr std::uintptr_t RefId = 0x34;
 inline constexpr std::uintptr_t Size = 0x30;
+}
+
+namespace RBXScriptSignal {
+inline constexpr std::uintptr_t UserdataTag = 0x7588BA0;
+inline constexpr std::uintptr_t SignalBridge = 0x00;
+inline constexpr std::uintptr_t BridgeEventDescriptor = 0x00;
+inline constexpr std::uintptr_t BridgeEventSource = 0x18;
+inline constexpr std::uintptr_t BridgeWeakControl = 0x20;
+}
+
+namespace EventDescriptor {
+inline constexpr std::uintptr_t SignatureBegin = 0x60;
+inline constexpr std::uintptr_t SignatureEnd = 0x68;
+}
+
+namespace ParameterDescriptor {
+inline constexpr std::size_t Stride = 0x70;
+inline constexpr std::uintptr_t Type = 0x08;
+inline constexpr std::uintptr_t ClassDescriptor = 0x18;
+inline constexpr std::uintptr_t DefaultValue = 0x20;
+}
+
+namespace ReflectionType {
+inline constexpr std::uintptr_t TypeId = 0x30;
+inline constexpr std::uint32_t IdNull = 0;
+inline constexpr std::uint32_t IdInt = 2;
+inline constexpr std::uint32_t IdInt64 = 3;
+inline constexpr std::uint32_t IdFloat = 4;
+inline constexpr std::uint32_t IdDouble = 5;
+inline constexpr std::uint32_t IdInstance = 8;
+inline constexpr std::uint32_t IdToken = 33;
+}
+
+namespace ReflectionVariant {
+inline constexpr std::size_t Size = 0x50;
+inline constexpr std::uintptr_t Type = 0x00;
+inline constexpr std::uintptr_t Storage = 0x08;
+inline constexpr std::uintptr_t Value = 0x10;
+inline constexpr std::uintptr_t StorageDestroySlot = 0x10;
+}
+
+namespace ClassDescriptor {
+inline constexpr std::uintptr_t TypeIndex = 0x1C0;
+inline constexpr std::uintptr_t MaxSubclassOffset = 0x1C2;
+}
+
+namespace Instance {
+inline constexpr std::uintptr_t FireEventInvocationSlot = 0x20;
+}
+
+namespace RBXScriptConnection {
+inline constexpr std::uintptr_t UserdataTag = 0x7502EC0;
+inline constexpr std::uintptr_t Node = 0x00;
+inline constexpr std::uintptr_t SlotNode = 0x08;
+inline constexpr std::size_t StructSize = 0x18;
+}
+
+namespace Signal {
+inline constexpr std::uintptr_t Head = 0x08;
+}
+
+namespace ConnectionNode {
+inline constexpr std::uintptr_t Callback = 0x08;
+inline constexpr std::uintptr_t Next = 0x10;
+inline constexpr std::uintptr_t PrevAndFlags = 0x18;
+inline constexpr std::uintptr_t Signal = 0x20;
+inline constexpr std::uintptr_t Slot = 0x28;
+inline constexpr std::uintptr_t ExtendedSlot = 0x30;
+}
+
+namespace Slot {
+inline constexpr std::uintptr_t LuaVtable = 0x7040D60;
+inline constexpr std::uintptr_t WaitVtable = 0x7040C08;
+inline constexpr std::uintptr_t Node = 0x08;
+inline constexpr std::uintptr_t Disabled = 0x20;
+inline constexpr std::uintptr_t ScriptContext = 0x48;
+inline constexpr std::uintptr_t WaitWeakObjectRef = 0x50;
+inline constexpr std::uintptr_t LuaWeakObjectRef = 0x58;
+inline constexpr std::uintptr_t WaitLiveThreadRef = 0x38;
+inline constexpr std::uintptr_t LuaLiveThreadRef = 0x68;
+inline constexpr std::uintptr_t IsOnce = 0xB5;
 }
 
 namespace ScriptResumeResult {
