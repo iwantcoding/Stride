@@ -29,11 +29,17 @@ EditorActions DrawEditorPanel(
     bool canExecute,
     bool sessionRunning,
     const char* statusText,
-    std::string& output);
+    std::string& output,
+    bool showLoadingAnimation,
+    std::uint64_t loadingAnimationTexture);
 
 void DrawScriptTabs();
 void DrawActiveEditor();
-bool DrawWindowChrome(EditorActions& actions, bool sessionRunning, const char* statusText);
+bool DrawWindowChrome(
+    EditorActions& actions,
+    bool sessionRunning,
+    bool sessionLoading,
+    const char* statusText);
 void ShowHomePage();
 
 }

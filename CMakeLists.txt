@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 
 set(APP_PRODUCT_NAME "Stride" CACHE STRING "Name of the built application") # if you do fork Stride, change this name to your actual's app name
 project("${APP_PRODUCT_NAME}" LANGUAGES CXX)
+enable_language(C)
 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/resources/UI"
      DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/resources")
@@ -21,10 +22,16 @@ include(FetchContent)
 
 FetchContent_Declare(
   winux
-  URL https://github.com/Past-Horizon/Winux/archive/refs/tags/v1.7.0.zip
+  URL https://github.com/Past-Horizon/Winux/archive/refs/tags/v1.8.0.zip
 )
 FetchContent_MakeAvailable(winux)
 set_target_properties(Winux minizip-ng Cudev PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+FetchContent_Declare(
+  gibf
+  URL https://github.com/Past-Horizon/gibf/archive/refs/tags/v0.1.0.zip
+)
+FetchContent_MakeAvailable(gibf)
 
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -68,8 +75,6 @@ set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(third_party/luau EXCLUDE_FROM_ALL)
 
-# Use the native C++ ImGui Bundle core and its maintained ColorTextEdit widget.
-# Stride keeps its existing GLFW/Vulkan runner, so the Bundle's windowing layer is off.
 set(IMGUI_BUNDLE_AUTO_CLONE_SUBMODULES OFF CACHE BOOL "" FORCE)
 set(IMGUI_BUNDLE_BUILD_PYTHON OFF CACHE BOOL "" FORCE)
 set(IMGUI_BUNDLE_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
@@ -195,6 +200,7 @@ add_executable(Stride
   src/App/Gui/Window/WindowChrome.cpp
   src/App/Gui/Style/Theme.cpp
   src/App/Platform/GlfwInput.cpp
+  src/App/Platform/GifAnimation.cpp
   src/App/Platform/VulkanRenderer.cpp
   src/App/Platform/VulkanWindow.cpp
   src/Bridge/Protocol/Messages.cpp
@@ -213,6 +219,7 @@ target_include_directories(Stride PRIVATE
 )
 target_link_libraries(Stride PRIVATE
   Winux::Winux StrideRuntime glfw Vulkan::Vulkan ImGui::ImGui imgui_color_text_edit StrideImGuiVulkan
+  gibf::gibf
 )
 target_include_directories(Stride PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 target_include_directories(Stride PRIVATE

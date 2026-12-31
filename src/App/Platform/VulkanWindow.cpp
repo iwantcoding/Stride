@@ -79,6 +79,21 @@ std::uint64_t VulkanWindow::LoadAppIcon(const std::filesystem::path& path)
     return state_->renderer.LoadAppIcon(state_->nativeWindow, path);
 }
 
+std::uint64_t VulkanWindow::LoadGif(const std::filesystem::path& path)
+{
+    return state_->renderer.LoadGif(path);
+}
+
+std::uint64_t VulkanWindow::GetGifTexture(std::uint64_t gifId) const
+{
+    return state_->renderer.GetGifTexture(gifId);
+}
+
+bool VulkanWindow::RestartGif(std::uint64_t gifId)
+{
+    return state_->renderer.RestartGif(gifId);
+}
+
 void VulkanWindow::Shutdown()
 {
     if (!state_)

@@ -19,6 +19,9 @@ public:
 
     bool Initialize(GLFWwindow* window);
     std::uint64_t LoadAppIcon(GLFWwindow* window, const std::filesystem::path& path);
+    std::uint64_t LoadGif(const std::filesystem::path& path);
+    std::uint64_t GetGifTexture(std::uint64_t gifId) const;
+    bool RestartGif(std::uint64_t gifId);
     void Resize(GLFWwindow* window);
     void Render(GLFWwindow* window);
     void Shutdown();

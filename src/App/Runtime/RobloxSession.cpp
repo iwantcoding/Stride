@@ -19,6 +19,8 @@
 namespace Stride::App {
 namespace {
 
+constexpr auto MinimumStartingDuration = std::chrono::milliseconds(800);
+
 bool IsUsableVersion(const std::filesystem::path& libraryPath, std::string& error)
 {
     const auto contents = Winux::Get<Winux::FileSystem>().ReadFile(libraryPath);
@@ -71,6 +73,7 @@ bool RobloxSession::Start(
         error = "Roblox is already running.";
         return false;
     }
+    state_ = RobloxState::Idle;
     if (!IsUsableVersion(installedVersion.directory / "lib" / "libroblox.so", error))
         return false;
 
@@ -198,7 +201,24 @@ bool RobloxSession::Start(
         fnRuntimeEventCallback_ = {};
         return false;
     }
+    startedAt_ = std::chrono::steady_clock::now();
+    state_ = RobloxState::Starting;
     return true;
+}
+
+bool RobloxSession::BeginPreparation() noexcept
+{
+    if (handle_ != nullptr || state_ != RobloxState::Idle)
+        return false;
+
+    state_ = RobloxState::Preparing;
+    return true;
+}
+
+void RobloxSession::CancelPreparation() noexcept
+{
+    if (state_ == RobloxState::Preparing)
+        state_ = RobloxState::Idle;
 }
 
 bool RobloxSession::Poll(int& exitCode, std::string& error)
@@ -207,7 +227,14 @@ bool RobloxSession::Poll(int& exitCode, std::string& error)
         return false;
     const int32_t state = Stride::Runtime::Poll(handle_, &exitCode);
     if (state == 0)
+    {
+        if (state_ == RobloxState::Starting &&
+            std::chrono::steady_clock::now() - startedAt_ >= MinimumStartingDuration)
+        {
+            state_ = RobloxState::Running;
+        }
         return true;
+    }
     if (state < 0)
     {
         const auto* detail = Stride::Runtime::LastError();
@@ -218,22 +245,30 @@ bool RobloxSession::Poll(int& exitCode, std::string& error)
     (void)Stride::Runtime::Release(handle_);
     handle_ = nullptr;
     fnRuntimeEventCallback_ = {};
+    state_ = RobloxState::Idle;
     return false;
 }
 
 void RobloxSession::Stop()
 {
-    if (handle_ == nullptr)
-        return;
-    (void)Stride::Runtime::Stop(handle_);
-    (void)Stride::Runtime::Release(handle_);
-    handle_ = nullptr;
+    if (handle_ != nullptr)
+    {
+        (void)Stride::Runtime::Stop(handle_);
+        (void)Stride::Runtime::Release(handle_);
+        handle_ = nullptr;
+    }
     fnRuntimeEventCallback_ = {};
+    state_ = RobloxState::Idle;
 }
 
 bool RobloxSession::Running() const noexcept
 {
-    return handle_ != nullptr;
+    return state_ == RobloxState::Starting || state_ == RobloxState::Running;
+}
+
+bool RobloxSession::IsLoading() const noexcept
+{
+    return state_ == RobloxState::Preparing || state_ == RobloxState::Starting;
 }
 
 }

@@ -5,10 +5,19 @@
 
 #include <StrideRuntime.h>
 
+#include <chrono>
 #include <functional>
 #include <string>
 
 namespace Stride::App {
+
+enum class RobloxState
+{
+    Idle,
+    Preparing,
+    Starting,
+    Running
+};
 
 class RobloxSession
 {
@@ -26,11 +35,16 @@ public:
         const std::string& bridgeToken,
         std::function<void(const Stride::Runtime::RuntimeEvent&)> runtimeEventCallback,
         std::string& error);
+    bool BeginPreparation() noexcept;
+    void CancelPreparation() noexcept;
     bool Poll(int& exitCode, std::string& error);
     void Stop();
     bool Running() const noexcept;
+    bool IsLoading() const noexcept;
 
 private:
+    RobloxState state_ = RobloxState::Idle;
+    std::chrono::steady_clock::time_point startedAt_{};
     Stride::Runtime::Handle* handle_ = nullptr;
     std::function<void(const Stride::Runtime::RuntimeEvent&)> fnRuntimeEventCallback_;
 };

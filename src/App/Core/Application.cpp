@@ -38,6 +38,8 @@ int RunApplication(
     Gui::ApplyTheme(paths.executableDirectory / "resources" / "UI" / "Fonts");
     Gui::SetAppIconTexture(window.LoadAppIcon(
         paths.executableDirectory / "resources" / "UI" / "Icons" / "AppIcon.png"));
+    const auto loadingGif = window.LoadGif(
+        paths.executableDirectory / "resources" / "UI" / "Images" / "LoadingAnimation.gif");
 
     BridgeConnection bridge;
     if (!bridge.Start())
@@ -45,7 +47,7 @@ int RunApplication(
 
     RobloxSession session;
     std::string output;
-    std::string status = "Not launched";
+    std::string status = "Ready";
     std::string sessionError;
     std::optional<Deployment::InstalledVersion> installedVersion;
     std::future<Winux::Result<Deployment::InstalledVersion>> installTask;
@@ -56,6 +58,22 @@ int RunApplication(
         if (!bridge.SendRuntimeEvent(runtimeEvent))
             std::cerr << "Could not forward runtime event to the bridge.\n";
     };
+    const auto startRoblox = [&](const Deployment::InstalledVersion& version) {
+        if (session.Start(
+                paths,
+                version,
+                bridge.Address(),
+                bridge.Token(),
+                fnRuntimeEventCallback,
+                sessionError))
+        {
+            status = "Opening Roblox";
+        }
+        else
+        {
+            status = "Roblox failed to start";
+        }
+    };
 
     while (!window.ShouldClose())
     {
@@ -65,7 +83,6 @@ int RunApplication(
             switch (message.type)
             {
             case Bridge::Protocol::MessageType::Ready:
-                status = "Bridge connected";
                 break;
             case Bridge::Protocol::MessageType::Output:
                 AppendOutput(output, message.text);
@@ -88,17 +105,13 @@ int RunApplication(
         {
             if (session.Poll(exitCode, sessionError))
             {
-                status = "Roblox running";
+                status = session.IsLoading() ? "Opening Roblox" : "Roblox running";
             }
             else
             {
                 status = "Roblox stopped";
                 sessionError.clear();
             }
-        }
-        else if (bridge.Connected())
-        {
-            status = "Bridge connected";
         }
 
         if (installTask.valid() &&
@@ -108,22 +121,12 @@ int RunApplication(
             if (result.Failed())
             {
                 status = "Roblox unavailable";
+                session.CancelPreparation();
             }
             else
             {
                 installedVersion = std::move(result).Value();
-                if (!session.Start(
-                        paths,
-                        *installedVersion,
-                        bridge.Address(),
-                        bridge.Token(),
-                        fnRuntimeEventCallback,
-                        sessionError))
-                {
-                    status = "Roblox failed to start";
-                }
-                else
-                    status = "Roblox starting · waiting for bridge";
+                startRoblox(*installedVersion);
             }
         }
 
@@ -137,7 +140,9 @@ int RunApplication(
             session.Running() && bridge.Connected() && pendingRequestId == 0,
             session.Running(),
             status.c_str(),
-            output);
+            output,
+            session.IsLoading(),
+            window.GetGifTexture(loadingGif));
         if (actions.minimizeWindow)
             window.Minimize();
         if (actions.toggleMaximizeWindow)
@@ -150,22 +155,15 @@ int RunApplication(
             window.DragWindowToCursor();
         if (actions.endWindowDrag)
             window.EndWindowDrag();
-        if (actions.launchRoblox)
+        if (actions.launchRoblox && session.BeginPreparation())
         {
+            if (loadingGif != 0 && !window.RestartGif(loadingGif))
+                std::cerr << "Could not restart the Roblox loading animation.\n";
             if (installedVersion)
             {
-                if (session.Start(
-                        paths,
-                        *installedVersion,
-                        bridge.Address(),
-                        bridge.Token(),
-                        fnRuntimeEventCallback,
-                        sessionError))
-                    status = "Roblox starting · waiting for bridge";
-                else
-                    status = "Roblox failed to start";
+                startRoblox(*installedVersion);
             }
-            else if (!installTask.valid())
+            else
             {
                 status = "Preparing Roblox";
                 installTask = std::async(std::launch::async, [&paths, &executor] {

@@ -17,6 +17,9 @@ public:
 
     bool Initialize();
     std::uint64_t LoadAppIcon(const std::filesystem::path& path);
+    std::uint64_t LoadGif(const std::filesystem::path& path);
+    std::uint64_t GetGifTexture(std::uint64_t gifId) const;
+    bool RestartGif(std::uint64_t gifId);
     void Shutdown();
     void PollEvents();
     void WaitForEvents();

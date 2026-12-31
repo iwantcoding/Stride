@@ -168,7 +168,11 @@ void DrawNavItem(Page page, Page active, const char* label, float y)
     draw->AddText({min.x + 46.0f, icon.y - ImGui::GetTextLineHeight() * 0.5f}, Color(kText), label);
 }
 
-void DrawSidebar(EditorActions& actions, bool sessionRunning, const char* statusText)
+void DrawSidebar(
+    EditorActions& actions,
+    bool sessionRunning,
+    bool sessionLoading,
+    const char* statusText)
 {
     BeginPanel("##sidebar", {172.0f, 0.0f}, kWindow);
     const Page active = gShowingAbout ? Page::About : Page::Home;
@@ -177,9 +181,22 @@ void DrawSidebar(EditorActions& actions, bool sessionRunning, const char* status
 
     const float height = ImGui::GetWindowHeight();
     const ImVec2 origin = ImGui::GetWindowPos();
-    const char* label = sessionRunning ? ICON_FA_STOP "  Stop Roblox" : ICON_FA_ROCKET "  Launch Roblox";
-    if (TextButton("##session", label, {14.0f, 104.0f}, {144.0f, 34.0f}))
-        (sessionRunning ? actions.stopRoblox : actions.launchRoblox) = true;
+    const bool isPreparing = sessionLoading && !sessionRunning;
+    const char* label = sessionRunning
+        ? ICON_FA_STOP "  Stop Roblox"
+        : ICON_FA_ROCKET "  Launch Roblox";
+    if (isPreparing)
+        ImGui::BeginDisabled();
+    const bool clicked = TextButton("##session", label, {14.0f, 104.0f}, {144.0f, 34.0f});
+    if (isPreparing)
+        ImGui::EndDisabled();
+    if (clicked)
+    {
+        if (sessionRunning)
+            actions.stopRoblox = true;
+        else if (!sessionLoading)
+            actions.launchRoblox = true;
+    }
 
     Line({origin.x, origin.y + height - 50.0f}, {origin.x + 172.0f, origin.y + height - 50.0f});
     ImGui::GetWindowDrawList()->AddCircleFilled({origin.x + 28.0f, origin.y + height - 25.0f}, 5.0f,
@@ -197,10 +214,14 @@ void SetAppIconTexture(std::uint64_t textureId)
     gLogoTexture = static_cast<ImTextureID>(textureId);
 }
 
-bool DrawWindowChrome(EditorActions& actions, bool sessionRunning, const char* statusText)
+bool DrawWindowChrome(
+    EditorActions& actions,
+    bool sessionRunning,
+    bool sessionLoading,
+    const char* statusText)
 {
     DrawHeader(actions);
-    DrawSidebar(actions, sessionRunning, statusText);
+    DrawSidebar(actions, sessionRunning, sessionLoading, statusText);
     return gShowingAbout;
 }
 

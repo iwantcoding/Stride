@@ -1,4 +1,5 @@
 #include <Stride/App/Platform/VulkanRenderer.hpp>
+#include <Stride/App/Platform/GifAnimation.hpp>
 
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
@@ -10,11 +11,13 @@
 #include <stb/stb_image.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace Stride::App::Platform {
@@ -22,13 +25,23 @@ namespace {
 
 struct VulkanState
 {
-    struct IconTexture
+    struct Texture
     {
         VkImage image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkImageView view = VK_NULL_HANDLE;
         VkDescriptorSet descriptor = VK_NULL_HANDLE;
-    } icon;
+    };
+
+    struct GifTexture
+    {
+        GifAnimation animation;
+        std::vector<Texture> frames;
+        std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
+    };
+
+    Texture icon;
+    std::vector<GifTexture> gifTextures;
 
     VkInstance instance = VK_NULL_HANDLE;
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
@@ -155,7 +168,7 @@ bool InitializeImGuiRenderer(VulkanState& state)
     info.Device = state.device;
     info.QueueFamily = state.queueFamily;
     info.Queue = state.queue;
-    info.DescriptorPoolSize = 128;
+    info.DescriptorPoolSize = 4096;
     info.MinImageCount = 2;
     info.ImageCount = state.window.ImageCount;
     info.PipelineInfoMain.RenderPass = state.window.RenderPass;
@@ -181,26 +194,26 @@ std::uint32_t FindMemoryType(
     return std::numeric_limits<std::uint32_t>::max();
 }
 
-std::uint64_t UploadAppIcon(
-    VulkanState& state,
-    GLFWwindow* nativeWindow,
-    const std::filesystem::path& path)
+void DestroyTexture(VulkanState& state, VulkanState::Texture& texture)
 {
-    int width = 0, height = 0, channels = 0;
-    stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
-    if (pixels == nullptr || width <= 0 || height <= 0)
-    {
-        std::cerr << "Could not load Stride app icon: " << path << '\n';
-        stbi_image_free(pixels);
-        return 0;
-    }
+    if (texture.descriptor != VK_NULL_HANDLE)
+        ImGui_ImplVulkan_RemoveTexture(texture.descriptor);
+    if (texture.view != VK_NULL_HANDLE)
+        vkDestroyImageView(state.device, texture.view, nullptr);
+    if (texture.image != VK_NULL_HANDLE)
+        vkDestroyImage(state.device, texture.image, nullptr);
+    if (texture.memory != VK_NULL_HANDLE)
+        vkFreeMemory(state.device, texture.memory, nullptr);
+    texture = {};
+}
 
-    if (nativeWindow != nullptr)
-    {
-        GLFWimage windowIcon{width, height, pixels};
-        glfwSetWindowIcon(nativeWindow, 1, &windowIcon);
-    }
-
+std::uint64_t UploadRgbaTexture(
+    VulkanState& state,
+    int width,
+    int height,
+    const stbi_uc* pixels,
+    VulkanState::Texture& texture)
+{
     const VkDeviceSize imageBytes = static_cast<VkDeviceSize>(width) *
         static_cast<VkDeviceSize>(height) * 4;
     VkBuffer staging = VK_NULL_HANDLE;
@@ -210,10 +223,7 @@ std::uint64_t UploadAppIcon(
     bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(state.device, &bufferInfo, nullptr, &staging) != VK_SUCCESS)
-    {
-        stbi_image_free(pixels);
         return 0;
-    }
     VkMemoryRequirements stagingRequirements{};
     vkGetBufferMemoryRequirements(state.device, staging, &stagingRequirements);
     const auto hostType = FindMemoryType(state, stagingRequirements.memoryTypeBits,
@@ -221,7 +231,6 @@ std::uint64_t UploadAppIcon(
     if (hostType == std::numeric_limits<std::uint32_t>::max())
     {
         vkDestroyBuffer(state.device, staging, nullptr);
-        stbi_image_free(pixels);
         return 0;
     }
     VkMemoryAllocateInfo stagingAllocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
@@ -230,7 +239,6 @@ std::uint64_t UploadAppIcon(
     if (vkAllocateMemory(state.device, &stagingAllocation, nullptr, &stagingMemory) != VK_SUCCESS)
     {
         vkDestroyBuffer(state.device, staging, nullptr);
-        stbi_image_free(pixels);
         return 0;
     }
     vkBindBufferMemory(state.device, staging, stagingMemory, 0);
@@ -239,12 +247,10 @@ std::uint64_t UploadAppIcon(
     {
         vkFreeMemory(state.device, stagingMemory, nullptr);
         vkDestroyBuffer(state.device, staging, nullptr);
-        stbi_image_free(pixels);
         return 0;
     }
     std::memcpy(mapped, pixels, static_cast<std::size_t>(imageBytes));
     vkUnmapMemory(state.device, stagingMemory);
-    stbi_image_free(pixels);
 
     VkImageCreateInfo imageInfo{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     imageInfo.imageType = VK_IMAGE_TYPE_2D;
@@ -257,20 +263,11 @@ std::uint64_t UploadAppIcon(
     imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
-    auto& icon = state.icon;
     const auto cleanup = [&] {
-        if (icon.descriptor != VK_NULL_HANDLE)
-            ImGui_ImplVulkan_RemoveTexture(icon.descriptor);
-        if (icon.view != VK_NULL_HANDLE)
-            vkDestroyImageView(state.device, icon.view, nullptr);
-        if (icon.image != VK_NULL_HANDLE)
-            vkDestroyImage(state.device, icon.image, nullptr);
-        if (icon.memory != VK_NULL_HANDLE)
-            vkFreeMemory(state.device, icon.memory, nullptr);
-        icon = {};
+        DestroyTexture(state, texture);
     };
 
-    if (vkCreateImage(state.device, &imageInfo, nullptr, &icon.image) != VK_SUCCESS)
+    if (vkCreateImage(state.device, &imageInfo, nullptr, &texture.image) != VK_SUCCESS)
     {
         cleanup();
         vkFreeMemory(state.device, stagingMemory, nullptr);
@@ -278,7 +275,7 @@ std::uint64_t UploadAppIcon(
         return 0;
     }
     VkMemoryRequirements imageRequirements{};
-    vkGetImageMemoryRequirements(state.device, icon.image, &imageRequirements);
+    vkGetImageMemoryRequirements(state.device, texture.image, &imageRequirements);
     const auto deviceType = FindMemoryType(state, imageRequirements.memoryTypeBits,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (deviceType == std::numeric_limits<std::uint32_t>::max())
@@ -291,21 +288,21 @@ std::uint64_t UploadAppIcon(
     VkMemoryAllocateInfo imageAllocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     imageAllocation.allocationSize = imageRequirements.size;
     imageAllocation.memoryTypeIndex = deviceType;
-    if (vkAllocateMemory(state.device, &imageAllocation, nullptr, &icon.memory) != VK_SUCCESS)
+    if (vkAllocateMemory(state.device, &imageAllocation, nullptr, &texture.memory) != VK_SUCCESS)
     {
         cleanup();
         vkFreeMemory(state.device, stagingMemory, nullptr);
         vkDestroyBuffer(state.device, staging, nullptr);
         return 0;
     }
-    vkBindImageMemory(state.device, icon.image, icon.memory, 0);
+    vkBindImageMemory(state.device, texture.image, texture.memory, 0);
 
     VkImageViewCreateInfo viewInfo{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    viewInfo.image = icon.image;
+    viewInfo.image = texture.image;
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
     viewInfo.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    if (vkCreateImageView(state.device, &viewInfo, nullptr, &icon.view) != VK_SUCCESS)
+    if (vkCreateImageView(state.device, &viewInfo, nullptr, &texture.view) != VK_SUCCESS)
     {
         cleanup();
         vkFreeMemory(state.device, stagingMemory, nullptr);
@@ -343,7 +340,7 @@ std::uint64_t UploadAppIcon(
             toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
             toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toTransfer.image = icon.image;
+            toTransfer.image = texture.image;
             toTransfer.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                 0, 0, nullptr, 0, nullptr, 1, &toTransfer);
@@ -351,7 +348,7 @@ std::uint64_t UploadAppIcon(
             VkBufferImageCopy copy{};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             copy.imageExtent = {static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height), 1};
-            vkCmdCopyBufferToImage(command, staging, icon.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            vkCmdCopyBufferToImage(command, staging, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 
             VkImageMemoryBarrier toShader{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
             toShader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -360,7 +357,7 @@ std::uint64_t UploadAppIcon(
             toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             toShader.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             toShader.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            toShader.image = icon.image;
+            toShader.image = texture.image;
             toShader.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                 0, 0, nullptr, 0, nullptr, 1, &toShader);
@@ -383,13 +380,99 @@ std::uint64_t UploadAppIcon(
         cleanup();
         return 0;
     }
-    icon.descriptor = ImGui_ImplVulkan_AddTexture(icon.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    if (icon.descriptor == VK_NULL_HANDLE)
+    texture.descriptor = ImGui_ImplVulkan_AddTexture(texture.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    if (texture.descriptor == VK_NULL_HANDLE)
     {
         cleanup();
         return 0;
     }
-    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(icon.descriptor));
+    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(texture.descriptor));
+}
+
+std::uint64_t UploadAppIcon(
+    VulkanState& state,
+    GLFWwindow* nativeWindow,
+    const std::filesystem::path& path)
+{
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+    if (pixels == nullptr || width <= 0 || height <= 0)
+    {
+        std::cerr << "Could not load Stride app icon: " << path << '\n';
+        stbi_image_free(pixels);
+        return 0;
+    }
+
+    if (nativeWindow != nullptr)
+    {
+        GLFWimage windowIcon{width, height, pixels};
+        glfwSetWindowIcon(nativeWindow, 1, &windowIcon);
+    }
+    const std::uint64_t textureId = UploadRgbaTexture(state, width, height, pixels, state.icon);
+    stbi_image_free(pixels);
+    return textureId;
+}
+
+void DestroyGifTexture(VulkanState& state, VulkanState::GifTexture& gifTexture)
+{
+    for (auto& frame : gifTexture.frames)
+        DestroyTexture(state, frame);
+    gifTexture.frames.clear();
+}
+
+std::uint64_t CreateGifTexture(VulkanState& state, const std::filesystem::path& path)
+{
+    VulkanState::GifTexture gifTexture;
+    std::string error;
+    if (!gifTexture.animation.Load(path, error))
+    {
+        std::cerr << "Could not load GIF " << path << ": " << error << '\n';
+        return 0;
+    }
+
+    std::size_t frameIndex = 0;
+    for (const auto& decodedFrame : gifTexture.animation.Frames())
+    {
+        VulkanState::Texture texture{};
+        const auto* pixels = reinterpret_cast<const stbi_uc*>(decodedFrame.pixels.data());
+        if (UploadRgbaTexture(state, decodedFrame.width, decodedFrame.height, pixels, texture) == 0)
+        {
+            DestroyGifTexture(state, gifTexture);
+            std::cerr << "Could not upload GIF frame " << frameIndex << " to Vulkan.\n";
+            return 0;
+        }
+        gifTexture.frames.push_back(std::move(texture));
+        ++frameIndex;
+    }
+
+    gifTexture.startedAt = std::chrono::steady_clock::now();
+    state.gifTextures.push_back(std::move(gifTexture));
+    return static_cast<std::uint64_t>(state.gifTextures.size());
+}
+
+std::uint64_t GetGifFrameTexture(const VulkanState& state, std::uint64_t gifId)
+{
+    if (gifId == 0 || gifId > state.gifTextures.size())
+        return 0;
+
+    const auto& gifTexture = state.gifTextures[static_cast<std::size_t>(gifId - 1)];
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - gifTexture.startedAt);
+    const auto frameIndex = gifTexture.animation.FrameAt(elapsed);
+    const auto descriptor = gifTexture.frames[frameIndex].descriptor;
+    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(descriptor));
+}
+
+bool RestartGifTexture(VulkanState& state, std::uint64_t gifId)
+{
+    if (gifId == 0 || gifId > state.gifTextures.size())
+        return false;
+
+    state.gifTextures[static_cast<std::size_t>(gifId - 1)].startedAt =
+        std::chrono::steady_clock::now();
+    return true;
 }
 
 void RecreateSwapchain(GLFWwindow* nativeWindow, VulkanState& state)
@@ -528,6 +611,23 @@ std::uint64_t VulkanRenderer::LoadAppIcon(
     return UploadAppIcon(state_->vulkan, window, path);
 }
 
+std::uint64_t VulkanRenderer::LoadGif(const std::filesystem::path& path)
+{
+    if (!state_->initialized)
+        return 0;
+    return CreateGifTexture(state_->vulkan, path);
+}
+
+std::uint64_t VulkanRenderer::GetGifTexture(std::uint64_t gifId) const
+{
+    return GetGifFrameTexture(state_->vulkan, gifId);
+}
+
+bool VulkanRenderer::RestartGif(std::uint64_t gifId)
+{
+    return state_->initialized && RestartGifTexture(state_->vulkan, gifId);
+}
+
 void VulkanRenderer::Resize(GLFWwindow* window)
 {
     if (state_->vulkan.device != VK_NULL_HANDLE)
@@ -547,14 +647,13 @@ void VulkanRenderer::Shutdown()
     auto& vulkan = state_->vulkan;
     if (vulkan.device != VK_NULL_HANDLE)
         vkDeviceWaitIdle(vulkan.device);
-    if (vulkan.icon.descriptor != VK_NULL_HANDLE && state_->initialized)
-        ImGui_ImplVulkan_RemoveTexture(vulkan.icon.descriptor);
-    if (vulkan.device != VK_NULL_HANDLE && vulkan.icon.view != VK_NULL_HANDLE)
-        vkDestroyImageView(vulkan.device, vulkan.icon.view, nullptr);
-    if (vulkan.device != VK_NULL_HANDLE && vulkan.icon.image != VK_NULL_HANDLE)
-        vkDestroyImage(vulkan.device, vulkan.icon.image, nullptr);
-    if (vulkan.device != VK_NULL_HANDLE && vulkan.icon.memory != VK_NULL_HANDLE)
-        vkFreeMemory(vulkan.device, vulkan.icon.memory, nullptr);
+    if (state_->initialized)
+    {
+        for (auto& gifTexture : vulkan.gifTextures)
+            DestroyGifTexture(vulkan, gifTexture);
+        vulkan.gifTextures.clear();
+        DestroyTexture(vulkan, vulkan.icon);
+    }
     if (state_->initialized)
         ImGui_ImplVulkan_Shutdown();
     if (vulkan.device != VK_NULL_HANDLE)
