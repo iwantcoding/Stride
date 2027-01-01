@@ -197,9 +197,15 @@ add_executable(Stride
   src/App/Bridge/BridgeConnection.cpp
   src/App/Runtime/RobloxSession.cpp
   src/App/Gui/Editor/EditorPanel.cpp
+  src/App/Gui/Editor/OutputCard.cpp
+  src/App/Gui/Editor/ScriptCard.cpp
   src/App/Gui/Editor/EditorTabs.cpp
+  src/App/Gui/Window/AboutPage.cpp
+  src/App/Gui/Window/LoadingOverlay.cpp
   src/App/Gui/Window/WindowChrome.cpp
+  src/App/Gui/Style/Widgets.cpp
   src/App/Gui/Style/Theme.cpp
+  src/App/Platform/FileDialog.cpp
   src/App/Platform/GlfwInput.cpp
   src/App/Platform/GifAnimation.cpp
   src/App/Platform/VulkanRenderer.cpp

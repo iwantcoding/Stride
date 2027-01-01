@@ -1,5 +1,6 @@
 #include <Stride/App/Gui/Editor/EditorPanel.hpp>
-#include <Stride/App/Gui/Style/Theme.hpp>
+#include <Stride/App/Gui/Style/Palette.hpp>
+#include <Stride/App/Gui/Style/Widgets.hpp>
 
 #include <UI/Icons/ImGuiFontAwesome6.h>
 #include <imgui.h>
@@ -9,13 +10,6 @@
 namespace Stride::App::Gui {
 namespace {
 
-constexpr ImU32 kWindow = IM_COL32(21, 22, 24, 255);
-constexpr ImU32 kButton = IM_COL32(32, 34, 37, 255);
-constexpr ImU32 kSelected = IM_COL32(40, 46, 42, 255);
-constexpr ImU32 kLine = IM_COL32(255, 255, 255, 28);
-constexpr ImU32 kText = IM_COL32(232, 234, 237, 255);
-constexpr ImU32 kMuted = IM_COL32(135, 140, 148, 255);
-constexpr ImU32 kAccent = IM_COL32(163, 211, 156, 255);
 constexpr const char* kTitle = "Stride";
 ImTextureID gLogoTexture{};
 bool gShowingAbout = false;
@@ -25,79 +19,6 @@ enum class Page
     Home,
     About
 };
-
-ImU32 Color(ImU32 color)
-{
-    return ImGui::GetColorU32(color);
-}
-
-bool Surface(const char* id, ImVec2 position, ImVec2 size, ImU32 fill = kButton, ImU32 border = kLine)
-{
-    ImGui::SetCursorPos(position);
-    const bool clicked = ImGui::InvisibleButton(id, size);
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 max = ImGui::GetItemRectMax();
-    auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(min, max, Color(fill), 8.0f);
-    if (ImGui::IsItemHovered())
-        draw->AddRectFilled(min, max, IM_COL32(255, 255, 255, 14), 8.0f);
-    draw->AddRect(min, max, Color(border), 8.0f);
-    return clicked;
-}
-
-ImVec2 ItemCenter()
-{
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 max = ImGui::GetItemRectMax();
-    return {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
-}
-
-void Line(ImVec2 a, ImVec2 b, ImU32 color = kLine, float thickness = 1.0f)
-{
-    ImGui::GetWindowDrawList()->AddLine(a, b, Color(color), thickness);
-}
-
-template <std::size_t N>
-void Outline(ImVec2 center, const std::array<ImVec2, N>& points, ImU32 color = kText, float thickness = 1.5f)
-{
-    for (std::size_t i = 1; i < N; ++i)
-        Line({center.x + points[i - 1].x, center.y + points[i - 1].y},
-             {center.x + points[i].x, center.y + points[i].y}, color, thickness);
-}
-
-void Heading(const char* text, ImVec2 position)
-{
-    ImGui::SetCursorPos(position);
-    if (HeadingFont() != nullptr)
-        ImGui::PushFont(HeadingFont());
-    ImGui::TextUnformatted(text);
-    if (HeadingFont() != nullptr)
-        ImGui::PopFont();
-}
-
-void BeginPanel(const char* id, ImVec2 size, ImU32 fill)
-{
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, fill);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::BeginChild(id, size, ImGuiChildFlags_None);
-}
-
-void EndPanel()
-{
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-}
-
-bool TextButton(const char* id, const char* label, ImVec2 position, ImVec2 size)
-{
-    const bool clicked = Surface(id, position, size);
-    const ImVec2 center = ItemCenter();
-    const ImVec2 textSize = ImGui::CalcTextSize(label);
-    ImGui::GetWindowDrawList()->AddText({center.x - textSize.x * 0.5f, center.y - textSize.y * 0.5f},
-                                        Color(kText), label);
-    return clicked;
-}
 
 void DrawHeader(EditorActions& actions)
 {

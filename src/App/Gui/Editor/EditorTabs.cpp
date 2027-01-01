@@ -1,5 +1,7 @@
 #include <Stride/App/Gui/Editor/EditorPanel.hpp>
+#include <Stride/App/Gui/Style/Palette.hpp>
 #include <Stride/App/Gui/Style/Theme.hpp>
+#include <Stride/App/Gui/Style/Widgets.hpp>
 
 #include <imgui_bundle/external/ImGuiColorTextEdit/ImGuiColorTextEdit/TextEditor.h>
 #include <UI/Icons/ImGuiFontAwesome6.h>
@@ -21,26 +23,12 @@
 namespace Stride::App::Gui {
 namespace {
 
-constexpr ImU32 kCard = IM_COL32(26, 27, 30, 255);
-constexpr ImU32 kInset = IM_COL32(18, 19, 21, 255);
-constexpr ImU32 kButton = IM_COL32(32, 34, 37, 255);
-constexpr ImU32 kSelected = IM_COL32(40, 46, 42, 255);
-constexpr ImU32 kLine = IM_COL32(255, 255, 255, 28);
-constexpr ImU32 kText = IM_COL32(232, 234, 237, 255);
-constexpr ImU32 kMuted = IM_COL32(135, 140, 148, 255);
-constexpr ImU32 kAccent = IM_COL32(163, 211, 156, 255);
-
 struct ScriptTab
 {
     std::string guid;
     std::string title;
     std::unique_ptr<TextEditor> editor;
 };
-
-ImU32 Color(ImU32 color)
-{
-    return ImGui::GetColorU32(color);
-}
 
 TextEditor CreateEditor()
 {
@@ -106,20 +94,6 @@ ScriptTab& ActiveTab()
     if (ActiveTabIndex() >= tabs.size())
         ActiveTabIndex() = 0;
     return tabs[ActiveTabIndex()];
-}
-
-bool TabSurface(const char* id, ImVec2 position, ImVec2 size)
-{
-    ImGui::SetCursorPos(position);
-    const bool clicked = ImGui::InvisibleButton(id, size);
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 max = ImGui::GetItemRectMax();
-    auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(min, max, Color(kButton), 8.0f);
-    if (ImGui::IsItemHovered())
-        draw->AddRectFilled(min, max, IM_COL32(255, 255, 255, 14), 8.0f);
-    draw->AddRect(min, max, Color(kLine), 8.0f);
-    return clicked;
 }
 
 }
@@ -226,7 +200,7 @@ void DrawScriptTabs()
     }
     ImGui::EndChild();
 
-    const bool addTabPressed = TabSurface("##add-script-tab", {width - 38.0f, 6.0f}, {32.0f, 34.0f});
+    const bool addTabPressed = Surface("##add-script-tab", {width - 38.0f, 6.0f}, {32.0f, 34.0f});
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};

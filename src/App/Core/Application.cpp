@@ -47,7 +47,7 @@ int RunApplication(
 
     RobloxSession session;
     std::string output;
-    std::string status = "Ready";
+    std::string status = "Waiting for Roblox";
     std::string sessionError;
     std::optional<Deployment::InstalledVersion> installedVersion;
     std::future<Winux::Result<Deployment::InstalledVersion>> installTask;
@@ -101,17 +101,10 @@ int RunApplication(
             }
         }
 
-        if (session.Running())
+        if (session.Running() && !session.Poll(exitCode, sessionError))
         {
-            if (session.Poll(exitCode, sessionError))
-            {
-                status = session.IsLoading() ? "Opening Roblox" : "Roblox running";
-            }
-            else
-            {
-                status = "Roblox stopped";
-                sessionError.clear();
-            }
+            status = "Roblox stopped";
+            sessionError.clear();
         }
 
         if (installTask.valid() &&
@@ -128,6 +121,16 @@ int RunApplication(
                 installedVersion = std::move(result).Value();
                 startRoblox(*installedVersion);
             }
+        }
+
+        if (session.Running())
+        {
+            if (pendingRequestId != 0)
+                status = "Executing script";
+            else if (bridge.Connected())
+                status = "Ready";
+            else
+                status = session.IsLoading() ? "Opening Roblox" : "Connecting to Roblox";
         }
 
         if (!window.BeginFrame())
