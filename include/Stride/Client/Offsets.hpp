@@ -63,6 +63,7 @@ inline constexpr std::uintptr_t Parent = 0x60;
 inline constexpr std::uintptr_t Name = 0x68;
 inline constexpr std::uintptr_t Children = 0x70;
 inline constexpr std::uintptr_t UserdataTag = 0x758A2E8;
+inline constexpr std::uintptr_t BridgeCacheKey = 0x236C332;
 }
 
 namespace LuaTable {
