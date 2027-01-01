@@ -77,6 +77,7 @@ void DrawScriptCard(EditorActions& actions, std::string& output, bool canExecute
     constexpr float gap = 8.0f;
     constexpr float clearWidth = 34.0f;
     constexpr float executeGroupWidth = 92.0f;
+    constexpr float executeOptionsWidth = 36.0f;
     constexpr float openWidth = 34.0f;
     const float clearX = right - clearWidth;
     const float executeX = clearX - gap - executeGroupWidth;
@@ -90,14 +91,25 @@ void DrawScriptCard(EditorActions& actions, std::string& output, bool canExecute
 
     ImGui::BeginDisabled(!canExecute);
     if (Surface("##execute-group", {executeX, 10.0f}, {executeGroupWidth, buttonHeight}, kSelected, 0))
-        actions.execute = true;
+    {
+        const float localX = ImGui::GetIO().MousePos.x - ImGui::GetItemRectMin().x;
+        if (localX < executeGroupWidth - executeOptionsWidth)
+            actions.execute = true;
+        else
+            ImGui::OpenPopup("execution-options");
+    }
     const ImVec2 executeMin = ImGui::GetItemRectMin();
     const ImVec2 executeMax = ImGui::GetItemRectMax();
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 playSize = ImGui::CalcTextSize(ICON_FA_PLAY);
-    draw->AddText({executeMin.x + (executeGroupWidth - playSize.x) * 0.5f,
+    draw->AddText({executeMin.x + (executeGroupWidth - executeOptionsWidth - playSize.x) * 0.5f,
                    (executeMin.y + executeMax.y - playSize.y) * 0.5f}, Color(kAccent), ICON_FA_PLAY);
+    const ImVec2 chevronSize = ImGui::CalcTextSize(ICON_FA_ANGLE_DOWN);
+    draw->AddText({executeMax.x - 18.0f - chevronSize.x * 0.5f,
+                   (executeMin.y + executeMax.y - chevronSize.y) * 0.5f}, Color(kAccent), ICON_FA_ANGLE_DOWN);
     ImGui::EndDisabled();
+    if (ImGui::BeginPopup("execution-options"))
+        ImGui::EndPopup();
 
     if (Surface("##clear-script", {clearX, 10.0f}, {clearWidth, buttonHeight}))
         SetEditorText("");

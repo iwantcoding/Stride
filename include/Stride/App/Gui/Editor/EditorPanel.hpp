@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -22,6 +23,7 @@ struct EditorActions
 
 void SetEditorText(const std::string& text);
 std::string GetEditorText();
+bool InitializeScriptTabs(const std::filesystem::path& storageDirectory, std::string& error);
 std::string AddTab(std::string title);
 bool CloseTab(std::string_view guid);
 void SetAppIconTexture(std::uint64_t textureId);

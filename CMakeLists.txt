@@ -199,6 +199,7 @@ add_executable(Stride
   src/App/Gui/Editor/EditorPanel.cpp
   src/App/Gui/Editor/OutputCard.cpp
   src/App/Gui/Editor/ScriptCard.cpp
+  src/App/Gui/Editor/TabStorage.cpp
   src/App/Gui/Editor/EditorTabs.cpp
   src/App/Gui/Window/AboutPage.cpp
   src/App/Gui/Window/LoadingOverlay.cpp

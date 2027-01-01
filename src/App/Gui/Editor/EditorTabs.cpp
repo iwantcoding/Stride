@@ -1,16 +1,20 @@
 #include <Stride/App/Gui/Editor/EditorPanel.hpp>
+#include <Stride/App/Gui/Editor/TabStorage.hpp>
 #include <Stride/App/Gui/Style/Palette.hpp>
 #include <Stride/App/Gui/Style/Theme.hpp>
 #include <Stride/App/Gui/Style/Widgets.hpp>
+#include <Stride/Diagnostics/Logger.hpp>
 
 #include <imgui_bundle/external/ImGuiColorTextEdit/ImGuiColorTextEdit/TextEditor.h>
 #include <UI/Icons/ImGuiFontAwesome6.h>
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <iomanip>
 #include <iterator>
 #include <memory>
@@ -28,7 +32,14 @@ struct ScriptTab
     std::string guid;
     std::string title;
     std::unique_ptr<TextEditor> editor;
+    std::string savedContents;
+    std::string lastAttemptedContents;
 };
+
+std::filesystem::path gStorageDirectory;
+std::string gRenamingTabGuid;
+std::array<char, 512> gRenameTabTitle{};
+bool gFocusRenameInput = false;
 
 TextEditor CreateEditor()
 {
@@ -68,17 +79,29 @@ std::string GenerateGuid()
     return stream.str();
 }
 
-std::vector<ScriptTab>& Tabs()
+std::vector<ScriptTab>& TabList()
 {
     static std::vector<ScriptTab> tabs;
+    return tabs;
+}
+
+ScriptTab CreateScriptTab(std::string guid, std::string title, std::string contents)
+{
+    ScriptTab tab;
+    tab.guid = std::move(guid);
+    tab.title = title.empty() ? "Untitled" : std::move(title);
+    tab.editor = std::make_unique<TextEditor>(CreateEditor());
+    tab.editor->SetText(contents);
+    tab.savedContents = contents;
+    tab.lastAttemptedContents = std::move(contents);
+    return tab;
+}
+
+std::vector<ScriptTab>& Tabs()
+{
+    auto& tabs = TabList();
     if (tabs.empty())
-    {
-        ScriptTab initial;
-        initial.guid = GenerateGuid();
-        initial.title = "Untitled";
-        initial.editor = std::make_unique<TextEditor>(CreateEditor());
-        tabs.push_back(std::move(initial));
-    }
+        tabs.push_back(CreateScriptTab(GenerateGuid(), "Untitled", "-- write your script here"));
     return tabs;
 }
 
@@ -96,17 +119,146 @@ ScriptTab& ActiveTab()
     return tabs[ActiveTabIndex()];
 }
 
+Winux::Result<void> SaveManifest()
+{
+    const auto& tabs = TabList();
+    if (tabs.empty() || gStorageDirectory.empty())
+        return Winux::Result<void>::Success();
+
+    TabStorage::Snapshot snapshot;
+    snapshot.activeGuid = tabs[ActiveTabIndex()].guid;
+    snapshot.tabs.reserve(tabs.size());
+    for (const auto& tab : tabs)
+        snapshot.tabs.push_back({.guid = tab.guid, .title = tab.title});
+    return TabStorage::SaveManifest(gStorageDirectory, snapshot);
+}
+
+void ReportStorageError(const char* operation, const std::string& message)
+{
+    Diagnostics::Error("editor tabs: ", operation, ": ", message);
+}
+
+void PersistManifest()
+{
+    const auto result = SaveManifest();
+    if (result.Failed())
+        ReportStorageError("could not save tab list", result.Message());
+}
+
+void PersistContents(ScriptTab& tab)
+{
+    if (gStorageDirectory.empty())
+        return;
+
+    std::string contents = tab.editor->GetText();
+    if (contents == tab.savedContents)
+    {
+        tab.lastAttemptedContents = std::move(contents);
+        return;
+    }
+    if (contents == tab.lastAttemptedContents)
+        return;
+
+    tab.lastAttemptedContents = contents;
+    const auto result = TabStorage::SaveContent(gStorageDirectory, tab.guid, contents);
+    if (result.Failed())
+    {
+        ReportStorageError("could not save tab contents", result.Message());
+        return;
+    }
+    tab.savedContents = std::move(contents);
+}
+
+void CommitTabRename()
+{
+    if (gRenamingTabGuid.empty() || gRenameTabTitle.front() == '\0')
+        return;
+
+    auto& tabs = TabList();
+    const auto found = std::find_if(tabs.begin(), tabs.end(), [](const ScriptTab& tab) {
+        return tab.guid == gRenamingTabGuid;
+    });
+    if (found != tabs.end() && found->title != gRenameTabTitle.data())
+    {
+        found->title = gRenameTabTitle.data();
+        PersistManifest();
+    }
+    gRenamingTabGuid.clear();
+}
+
+}
+
+bool InitializeScriptTabs(const std::filesystem::path& storageDirectory, std::string& error)
+{
+    gStorageDirectory = storageDirectory;
+    error.clear();
+    auto& tabs = TabList();
+    tabs.clear();
+    ActiveTabIndex() = 0;
+
+    auto loaded = TabStorage::Load(gStorageDirectory);
+    if (loaded.Failed())
+    {
+        error = "Could not restore editor tabs: " + loaded.Message();
+        tabs.push_back(CreateScriptTab(GenerateGuid(), "Untitled", "-- write your script here"));
+        const auto contentResult = TabStorage::SaveContent(
+            gStorageDirectory, tabs.front().guid, tabs.front().editor->GetText());
+        if (contentResult.Failed())
+        {
+            tabs.front().savedContents.clear();
+            tabs.front().lastAttemptedContents.clear();
+            error += "\nCould not save the replacement tab contents: " + contentResult.Message();
+        }
+        const auto manifestResult = SaveManifest();
+        if (manifestResult.Failed())
+            error += "\nCould not save the replacement tab list: " + manifestResult.Message();
+        return false;
+    }
+
+    auto snapshot = std::move(loaded).Value();
+    if (snapshot)
+    {
+        tabs.reserve(snapshot->tabs.size());
+        for (auto& storedTab : snapshot->tabs)
+        {
+            tabs.push_back(CreateScriptTab(
+                std::move(storedTab.guid), std::move(storedTab.title), std::move(storedTab.contents)));
+        }
+        const auto activeTab = std::find_if(tabs.begin(), tabs.end(), [&snapshot](const ScriptTab& tab) {
+            return tab.guid == snapshot->activeGuid;
+        });
+        ActiveTabIndex() = activeTab == tabs.end()
+            ? 0
+            : static_cast<std::size_t>(std::distance(tabs.begin(), activeTab));
+        if (activeTab == tabs.end())
+            PersistManifest();
+        return true;
+    }
+
+    tabs.push_back(CreateScriptTab(GenerateGuid(), "Untitled", "-- write your script here"));
+    const auto contentResult = TabStorage::SaveContent(
+        gStorageDirectory, tabs.front().guid, tabs.front().editor->GetText());
+    if (contentResult.Failed())
+    {
+        tabs.front().savedContents.clear();
+        tabs.front().lastAttemptedContents.clear();
+        error = "Could not save initial editor tab: " + contentResult.Message();
+    }
+    const auto manifestResult = SaveManifest();
+    if (manifestResult.Failed())
+    {
+        if (!error.empty())
+            error.push_back('\n');
+        error += "Could not save initial editor tab list: " + manifestResult.Message();
+    }
+    return error.empty();
 }
 
 std::string AddTab(std::string title)
 {
-    ScriptTab tab;
-    tab.guid = GenerateGuid();
-    tab.title = title.empty() ? "Untitled" : std::move(title);
-    tab.editor = std::make_unique<TextEditor>(CreateEditor());
-    tab.editor->SetText("");
-    Tabs().push_back(std::move(tab));
+    Tabs().push_back(CreateScriptTab(GenerateGuid(), std::move(title), ""));
     ActiveTabIndex() = Tabs().size() - 1;
+    PersistManifest();
     ShowHomePage();
     return Tabs().back().guid;
 }
@@ -120,29 +272,34 @@ bool CloseTab(std::string_view guid)
     if (found == tabs.end())
         return false;
 
+    if (!gStorageDirectory.empty())
+    {
+        const auto result = TabStorage::RemoveContent(gStorageDirectory, found->guid);
+        if (result.Failed())
+            ReportStorageError("could not remove closed tab contents", result.Message());
+    }
+
     const std::size_t closedIndex = static_cast<std::size_t>(std::distance(tabs.begin(), found));
     const std::size_t activeIndex = ActiveTabIndex();
     tabs.erase(found);
     if (tabs.empty())
     {
-        ScriptTab replacement;
-        replacement.guid = GenerateGuid();
-        replacement.title = "Untitled";
-        replacement.editor = std::make_unique<TextEditor>(CreateEditor());
-        replacement.editor->SetText("");
-        tabs.push_back(std::move(replacement));
+        tabs.push_back(CreateScriptTab(GenerateGuid(), "Untitled", ""));
         ActiveTabIndex() = 0;
     }
     else if (closedIndex < activeIndex)
         ActiveTabIndex() = activeIndex - 1;
     else if (closedIndex == activeIndex)
         ActiveTabIndex() = std::min(closedIndex, tabs.size() - 1);
+    PersistManifest();
     return true;
 }
 
 void SetEditorText(const std::string& text)
 {
-    ActiveTab().editor->SetText(text);
+    ScriptTab& tab = ActiveTab();
+    tab.editor->SetText(text);
+    PersistContents(tab);
 }
 
 std::string GetEditorText()
@@ -161,17 +318,27 @@ void DrawScriptTabs()
         for (std::size_t i = 0; i < tabs.size(); ++i)
         {
             auto& tab = tabs[i];
+            const std::string tabGuid = tab.guid;
             const bool active = i == ActiveTabIndex();
             const ImVec2 tabStart = ImGui::GetCursorScreenPos();
-            const std::string selectId = "##select-tab-" + tab.guid;
-            const std::string closeId = "##close-tab-" + tab.guid;
+            const std::string selectId = "##select-tab-" + tabGuid;
+            const std::string closeId = "##close-tab-" + tabGuid;
+            const std::string contextId = "##tab-context-" + tabGuid;
             ImGui::InvisibleButton(selectId.c_str(), {112.0f, 34.0f});
             const bool selectPressed = ImGui::IsItemClicked();
             const bool selectHovered = ImGui::IsItemHovered();
+            const bool selectRightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::InvisibleButton(closeId.c_str(), {24.0f, 34.0f});
             const bool closePressed = ImGui::IsItemClicked();
+            const bool closeRightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
             const bool hovered = selectHovered || ImGui::IsItemHovered();
+            if (selectRightClicked || closeRightClicked)
+            {
+                gRenamingTabGuid.clear();
+                gRenameTabTitle.fill('\0');
+                ImGui::OpenPopup(contextId.c_str());
+            }
             const ImVec2 tabEnd{tabStart.x + 136.0f, tabStart.y + 34.0f};
             auto* draw = ImGui::GetWindowDrawList();
             draw->AddRectFilled(tabStart, tabEnd, Color(active ? kSelected : kButton), 8.0f);
@@ -188,13 +355,82 @@ void DrawScriptTabs()
             draw->AddText({tabEnd.x - 22.0f, tabStart.y + (34.0f - closeSize.y) * 0.5f},
                           Color(hovered ? kText : kMuted), ICON_FA_XMARK);
 
-            if (selectPressed)
+            if (selectPressed && ActiveTabIndex() != i)
+            {
                 ActiveTabIndex() = i;
+                PersistManifest();
+            }
             if (closePressed)
             {
-                const std::string guid = tab.guid;
-                CloseTab(guid);
+                CloseTab(tabGuid);
             }
+
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, Color(kCard));
+            ImGui::PushStyleColor(ImGuiCol_Border, Color(kLine));
+            ImGui::PushStyleColor(ImGuiCol_Text, Color(kText));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, Color(kInset));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Color(kButton));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Color(kSelected));
+            ImGui::PushStyleColor(ImGuiCol_NavHighlight, Color(kAccent));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.0f, 8.0f});
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f, 7.0f});
+            if (ImGui::BeginPopup(contextId.c_str()))
+            {
+                if (gRenamingTabGuid != tabGuid)
+                {
+                    const ImVec2 buttonPosition = ImGui::GetCursorPos();
+                    if (TextButton("##rename-tab-action", "Rename", buttonPosition, {96.0f, 30.0f}))
+                    {
+                        gRenamingTabGuid = tabGuid;
+                        gRenameTabTitle.fill('\0');
+                        const std::size_t copySize = std::min(tab.title.size(), gRenameTabTitle.size() - 1);
+                        std::copy_n(tab.title.begin(), copySize, gRenameTabTitle.begin());
+                        gFocusRenameInput = true;
+                    }
+                }
+                if (gRenamingTabGuid == tabGuid)
+                {
+                    ImGui::TextUnformatted("Rename tab");
+                    if (gFocusRenameInput)
+                    {
+                        ImGui::SetKeyboardFocusHere();
+                        gFocusRenameInput = false;
+                    }
+                    ImGui::SetNextItemWidth(190.0f);
+                    const bool enterPressed = ImGui::InputText(
+                        "##rename-tab-title", gRenameTabTitle.data(), gRenameTabTitle.size(),
+                        ImGuiInputTextFlags_EnterReturnsTrue);
+                    if (enterPressed && gRenameTabTitle.front() != '\0')
+                    {
+                        CommitTabRename();
+                        ImGui::CloseCurrentPopup();
+                    }
+                    else
+                    {
+                        const ImVec2 savePosition = ImGui::GetCursorPos();
+                        if (gRenameTabTitle.front() != '\0' &&
+                            TextButton("##save-tab-title", "Save", savePosition, {72.0f, 28.0f}))
+                        {
+                            CommitTabRename();
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::SameLine();
+                        const ImVec2 cancelPosition = ImGui::GetCursorPos();
+                        if (TextButton("##cancel-tab-title", "Cancel", cancelPosition, {72.0f, 28.0f}))
+                        {
+                            gRenamingTabGuid.clear();
+                            ImGui::CloseCurrentPopup();
+                        }
+                    }
+                }
+                ImGui::EndPopup();
+            }
+            else if (gRenamingTabGuid == tabGuid)
+                gRenamingTabGuid.clear();
+            ImGui::PopStyleVar(4);
+            ImGui::PopStyleColor(7);
             ImGui::SameLine(0.0f, 6.0f);
         }
     }
@@ -218,6 +454,7 @@ void DrawActiveEditor()
     if (CodeFont() != nullptr)
         ImGui::PushFont(CodeFont());
     ActiveTab().editor->Render("##script-editor", ImVec2(-1.0f, -1.0f), false);
+    PersistContents(ActiveTab());
     if (CodeFont() != nullptr)
         ImGui::PopFont();
     ImGui::EndChild();

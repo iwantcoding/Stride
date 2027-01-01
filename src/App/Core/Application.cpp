@@ -35,6 +35,9 @@ int RunApplication(
     Platform::VulkanWindow window;
     if (!window.Initialize())
         return 1;
+    std::string tabStorageError;
+    if (!Gui::InitializeScriptTabs(paths.dataDirectory / "editor", tabStorageError))
+        std::cerr << tabStorageError << '\n';
     Gui::ApplyTheme(paths.executableDirectory / "resources" / "UI" / "Fonts");
     Gui::SetAppIconTexture(window.LoadAppIcon(
         paths.executableDirectory / "resources" / "UI" / "Icons" / "AppIcon.png"));
