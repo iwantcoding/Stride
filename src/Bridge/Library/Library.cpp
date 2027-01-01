@@ -23,6 +23,7 @@ void RegisterAll(Execution::Environment& env, std::uintptr_t libBase)
     RegisterHttp(env);
     RegisterEnvironment(env);
     RegisterFileSystem(env);
+    RegisterInput(env);
     RegisterInstances(env);
     RegisterSignals(env);
     RegisterEncoding(env);

@@ -143,6 +143,7 @@ add_library(StridePreload SHARED
   src/Bridge/Hooks/HookManager.cpp
   src/Bridge/Lifecycle/TeleportHandler.cpp
   src/Bridge/Library/Library.cpp
+  src/Bridge/Library/Input.cpp
   src/Bridge/Library/Environment.cpp
   src/Bridge/Library/FileSystem.cpp
   src/Bridge/Library/Instances.cpp

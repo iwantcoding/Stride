@@ -49,5 +49,6 @@ void RegisterClosures(Execution::Environment& env);
 void RegisterDebug(Execution::Environment& env);
 void RegisterDrawing(Execution::Environment& env);
 void RegisterEncoding(Execution::Environment& env);
+void RegisterInput(Execution::Environment& env);
 
 }

@@ -241,7 +241,9 @@ inline constexpr std::uint32_t IdInt64 = 3;
 inline constexpr std::uint32_t IdFloat = 4;
 inline constexpr std::uint32_t IdDouble = 5;
 inline constexpr std::uint32_t IdInstance = 8;
+inline constexpr std::uint32_t IdBinaryString = 30;
 inline constexpr std::uint32_t IdToken = 33;
+inline constexpr std::uint32_t IdSharedString = 63;
 }
 
 namespace ReflectionVariant {
@@ -255,6 +257,35 @@ inline constexpr std::uintptr_t StorageDestroySlot = 0x10;
 namespace ClassDescriptor {
 inline constexpr std::uintptr_t TypeIndex = 0x1C0;
 inline constexpr std::uintptr_t MaxSubclassOffset = 0x1C2;
+inline constexpr std::uintptr_t MemberMap = 0x1E0;
+}
+
+namespace MemberMap {
+inline constexpr std::uintptr_t Count = 0x00;
+inline constexpr std::uintptr_t Entries = 0x20;
+inline constexpr std::size_t EntryStride = 0x10;
+inline constexpr std::uintptr_t EntryDescriptor = 0x00;
+inline constexpr std::uintptr_t EntryKind = 0x08;
+inline constexpr std::uint32_t KindProperty = 0;
+}
+
+namespace PropertyDescriptor {
+inline constexpr std::uintptr_t Name = 0x08;
+inline constexpr std::uintptr_t Type = 0x70;
+inline constexpr std::uintptr_t Flags = 0xB2;
+inline constexpr std::uintptr_t GetSetImpl = 0xB8;
+inline constexpr std::uint8_t ScriptableBit = 0x10;
+}
+
+namespace GetSetImpl {
+inline constexpr std::uintptr_t VtableGet = 0x20;
+inline constexpr std::uintptr_t VtableSet = 0x28;
+}
+
+namespace SharedString {
+inline constexpr std::uintptr_t ImplVariantIndex = 0x10;
+inline constexpr std::uintptr_t ImplString = 0x18;
+inline constexpr std::uintptr_t ImplRefCount = 0x38;
 }
 
 namespace Instance {
