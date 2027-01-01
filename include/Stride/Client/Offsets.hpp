@@ -91,6 +91,7 @@ inline constexpr std::uintptr_t Base = 0x20;
 inline constexpr std::uintptr_t Ci = 0x30;
 inline constexpr std::uintptr_t BaseCi = 0x50;
 inline constexpr std::uintptr_t Top = 0x38;
+inline constexpr std::uintptr_t Stack = 0x40;
 inline constexpr std::uintptr_t Userdata = 0x60;
 inline constexpr std::uintptr_t GlobalTable = 0x68;
 inline constexpr std::uint8_t ThreadGcType = 9;

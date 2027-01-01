@@ -1,6 +1,7 @@
 #include <Stride/Bridge/Hooks/HookManager.hpp>
 
 #include <Stride/Bridge/Execution/Environment.hpp>
+#include <Stride/Bridge/Library/Scriptable.hpp>
 #include <Stride/Client/Offsets.hpp>
 #include <Stride/Client/Runtime/StateAccess.hpp>
 #include <Stride/Client/Runtime/Structs.hpp>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -22,6 +24,7 @@ namespace {
 
 constexpr char kOriginalNamecallRegistryKey[] = "__stride_original_namecall";
 constexpr char kOriginalIndexRegistryKey[] = "__stride_original_index";
+constexpr char kOriginalNewIndexRegistryKey[] = "__stride_original_newindex";
 constexpr std::uintptr_t kMinUserAddress = 0x10000;
 constexpr std::uintptr_t kMaxUserAddress = 0x00007FFFFFFFFFFFULL;
 
@@ -48,6 +51,8 @@ std::atomic<std::uintptr_t> gOriginalNamecallClosure{0};
 std::atomic<std::uintptr_t> gOriginalNamecallFunction{0};
 std::atomic<std::uintptr_t> gOriginalIndexClosure{0};
 std::atomic<std::uintptr_t> gOriginalIndexFunction{0};
+std::atomic<std::uintptr_t> gOriginalNewIndexClosure{0};
+std::atomic<std::uintptr_t> gOriginalNewIndexFunction{0};
 
 struct PendingHookedCall
 {
@@ -343,6 +348,16 @@ int CallOriginalIndexError(void* thread)
     return ReturnFailure(libBase, thread, "index: saved native __index closure is unavailable");
 }
 
+int CallOriginalNewIndexError(void* thread)
+{
+    const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
+    if (libBase == 0)
+    {
+        return 0;
+    }
+    return ReturnFailure(libBase, thread, "newindex: saved native __newindex closure is unavailable");
+}
+
 int DispatchHookedNamecall(void* thread)
 {
     const PendingHookedCall call = gPendingHookedCall;
@@ -431,6 +446,151 @@ void RestoreOriginalCallInfoClosure(void* thread, std::uintptr_t originalClosure
     *reinterpret_cast<std::uintptr_t*>(functionSlot) = originalClosure;
 }
 
+int CallOriginalWithScriptableOverride(void* thread, std::uintptr_t originalClosure)
+{
+    const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
+    Client::Runtime::InstanceUserdataRef ref{};
+    const std::uintptr_t selfInstance =
+        Client::Runtime::TryGetInstanceUserdata(libBase, thread, 1, ref) ? ref.instance : 0;
+    const auto key = ReadIndexKey(libBase, thread);
+
+    const auto state = reinterpret_cast<std::uintptr_t>(thread);
+    const int nargs = Client::Runtime::GetTop(thread);
+    const auto base = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Base);
+    const auto stack = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Stack);
+    auto* const topAddr = reinterpret_cast<std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Top);
+    if (nargs > 0)
+    {
+        std::memmove(
+            reinterpret_cast<void*>(base + sizeof(Client::Runtime::Luau::TValue)),
+            reinterpret_cast<const void*>(base),
+            static_cast<std::size_t>(nargs) * sizeof(Client::Runtime::Luau::TValue));
+    }
+    auto* const slot0 = reinterpret_cast<Client::Runtime::Luau::TValue*>(base);
+    slot0->value = originalClosure;
+    slot0->extra = 0;
+    slot0->tt = Client::Offsets::TValue::Function;
+    *topAddr += sizeof(Client::Runtime::Luau::TValue);
+
+    struct LuauCallS {
+        std::uintptr_t func;
+        int nresults;
+    };
+    LuauCallS callArgs{
+        .func = base,
+        .nresults = -1,
+    };
+
+    int status = 0;
+    {
+        const Library::ScopedScriptableOverride overrideGuard(
+            selfInstance,
+            key.has_value() ? *key : std::string_view{});
+        // Run inside Luau's protected call so Roblox C++ exceptions never unwind through libstdc++ frames
+        const auto fCall = Client::Functions::Resolve<Client::Functions::LuaFCallFn>(
+            libBase,
+            Client::Functions::Luau::f_call);
+        status = Client::Functions::Resolve<Client::Functions::LuaDPcallFn>(
+            libBase,
+            Client::Functions::Luau::luaD_pcall)(
+            thread,
+            fCall,
+            &callArgs,
+            static_cast<std::ptrdiff_t>(base - stack),
+            0);
+    }
+
+    const auto ci = *reinterpret_cast<const std::uintptr_t*>(
+        state + Client::Offsets::LuaState::Ci);
+    auto* const ciTopAddr = reinterpret_cast<std::uintptr_t*>(
+        ci + Client::Offsets::CallInfo::Top);
+    if (*ciTopAddr < *topAddr)
+    {
+        *ciTopAddr = *topAddr;
+    }
+
+    if (status != 0)
+    {
+        return Client::Runtime::kThrowErrorSentinel;
+    }
+    return Client::Runtime::GetTop(thread);
+}
+
+[[nodiscard]] bool ShouldApplyScriptableOverride(std::uintptr_t libBase, void* thread)
+{
+    if (libBase == 0)
+    {
+        return false;
+    }
+    Client::Runtime::InstanceUserdataRef ref{};
+    const auto key = ReadIndexKey(libBase, thread);
+    return key.has_value() &&
+        Client::Runtime::TryGetInstanceUserdata(libBase, thread, 1, ref) &&
+        Library::HasInstanceScriptableOverride(ref.instance, *key);
+}
+
+}
+
+extern "C" int StrideCallOriginalIndexWithOverride(void* thread)
+{
+    return CallOriginalWithScriptableOverride(
+        thread,
+        gOriginalIndexClosure.load(std::memory_order_acquire));
+}
+
+extern "C" int StrideCallOriginalNewIndexWithOverride(void* thread)
+{
+    return CallOriginalWithScriptableOverride(
+        thread,
+        gOriginalNewIndexClosure.load(std::memory_order_acquire));
+}
+
+extern "C" std::uintptr_t StrideGetHookLuaErrorAddress()
+{
+    const std::uintptr_t libBase = gLibBase.load(std::memory_order_acquire);
+    return libBase + Client::Functions::Luau::lua_error;
+}
+
+extern "C" int StrideCallOriginalIndexWithOverrideStub(void* thread);
+extern "C" int StrideCallOriginalNewIndexWithOverrideStub(void* thread);
+
+#if defined(__x86_64__)
+asm(
+    ".text\n"
+    ".globl StrideCallOriginalIndexWithOverrideStub\n"
+    ".type StrideCallOriginalIndexWithOverrideStub, @function\n"
+    "StrideCallOriginalIndexWithOverrideStub:\n"
+    "    push %rdi\n"
+    "    call StrideCallOriginalIndexWithOverride@PLT\n"
+    "    cmp $-2, %eax\n"
+    "    je .L_stride_hook_throw_error\n"
+    "    pop %rdi\n"
+    "    ret\n"
+    ".size StrideCallOriginalIndexWithOverrideStub, .-StrideCallOriginalIndexWithOverrideStub\n"
+    ".globl StrideCallOriginalNewIndexWithOverrideStub\n"
+    ".type StrideCallOriginalNewIndexWithOverrideStub, @function\n"
+    "StrideCallOriginalNewIndexWithOverrideStub:\n"
+    "    push %rdi\n"
+    "    call StrideCallOriginalNewIndexWithOverride@PLT\n"
+    "    cmp $-2, %eax\n"
+    "    je .L_stride_hook_throw_error\n"
+    "    pop %rdi\n"
+    "    ret\n"
+    ".L_stride_hook_throw_error:\n"
+    "    call StrideGetHookLuaErrorAddress@PLT\n"
+    "    pop %rdi\n"
+    "    jmp *%rax\n"
+    ".size StrideCallOriginalNewIndexWithOverrideStub, .-StrideCallOriginalNewIndexWithOverrideStub\n"
+);
+#else
+#error "StrideCallOriginalIndexWithOverrideStub requires x86_64"
+#endif
+
+namespace {
+
 }
 
 extern "C" std::uintptr_t StrideResolveNamecallTarget(void* thread)
@@ -506,11 +666,33 @@ extern "C" std::uintptr_t StrideResolveIndexTarget(void* thread)
 
     const auto originalClosure = gOriginalIndexClosure.load(std::memory_order_acquire);
     RestoreOriginalCallInfoClosure(thread, originalClosure);
+    if (ShouldApplyScriptableOverride(libBase, thread))
+    {
+        return reinterpret_cast<std::uintptr_t>(&StrideCallOriginalIndexWithOverrideStub);
+    }
+    return originalFunction;
+}
+
+extern "C" std::uintptr_t StrideResolveNewIndexTarget(void* thread)
+{
+    const auto originalFunction = gOriginalNewIndexFunction.load(std::memory_order_acquire);
+    if (originalFunction < kMinUserAddress)
+    {
+        return reinterpret_cast<std::uintptr_t>(&CallOriginalNewIndexError);
+    }
+
+    const auto originalClosure = gOriginalNewIndexClosure.load(std::memory_order_acquire);
+    RestoreOriginalCallInfoClosure(thread, originalClosure);
+    if (ShouldApplyScriptableOverride(gLibBase.load(std::memory_order_acquire), thread))
+    {
+        return reinterpret_cast<std::uintptr_t>(&StrideCallOriginalNewIndexWithOverrideStub);
+    }
     return originalFunction;
 }
 
 extern "C" int StrideNamecallDispatcherStub(void* thread);
 extern "C" int StrideIndexDispatcherStub(void* thread);
+extern "C" int StrideNewIndexDispatcherStub(void* thread);
 
 #if defined(__x86_64__)
 asm(
@@ -531,6 +713,14 @@ asm(
     "    pop %rdi\n"
     "    jmp *%rax\n"
     ".size StrideIndexDispatcherStub, .-StrideIndexDispatcherStub\n"
+    ".globl StrideNewIndexDispatcherStub\n"
+    ".type StrideNewIndexDispatcherStub, @function\n"
+    "StrideNewIndexDispatcherStub:\n"
+    "    push %rdi\n"
+    "    call StrideResolveNewIndexTarget@PLT\n"
+    "    pop %rdi\n"
+    "    jmp *%rax\n"
+    ".size StrideNewIndexDispatcherStub, .-StrideNewIndexDispatcherStub\n"
 );
 #else
 #error "StrideNamecallDispatcherStub requires x86_64"
@@ -550,6 +740,20 @@ bool InstallMetamethodHook(
     std::atomic<std::uintptr_t>& originalClosureOut,
     std::atomic<std::uintptr_t>& originalFunctionOut)
 {
+    if (originalFunctionOut.load(std::memory_order_acquire) != 0)
+    {
+        const bool hasSavedOriginal = Client::Runtime::GetField(
+            libBase,
+            thread,
+            Client::Runtime::kRegistryIndex,
+            registryKey) == Client::Offsets::TValue::Function;
+        Client::Runtime::Pop(thread, 1);
+        if (hasSavedOriginal)
+        {
+            return true;
+        }
+    }
+
     const int fieldType = Client::Runtime::GetField(libBase, thread, metatableIndex, metamethodName);
     if (fieldType != Client::Offsets::TValue::Function)
     {
@@ -648,12 +852,10 @@ bool InstallRequestedHooks(std::uintptr_t libBase, void* thread)
     }
 
     std::lock_guard lock(gInstallMutex);
+    bool hasRequests = false;
     {
         std::lock_guard requestsLock(gRequestsMutex);
-        if (gRequests.empty())
-        {
-            return true;
-        }
+        hasRequests = !gRequests.empty();
     }
 
     gLibBase.store(libBase, std::memory_order_release);
@@ -705,17 +907,23 @@ bool InstallRequestedHooks(std::uintptr_t libBase, void* thread)
         return false;
     }
 
-    return InstallMetamethodHook(
-               libBase,
-               thread,
-               metatableIndex,
-               metatable,
-               "__namecall",
-               kOriginalNamecallRegistryKey,
-               &StrideNamecallDispatcherStub,
-               &NamecallContinuation,
-               gOriginalNamecallClosure,
-               gOriginalNamecallFunction) &&
+    bool ok = true;
+    if (hasRequests)
+    {
+        ok = InstallMetamethodHook(
+            libBase,
+            thread,
+            metatableIndex,
+            metatable,
+            "__namecall",
+            kOriginalNamecallRegistryKey,
+            &StrideNamecallDispatcherStub,
+            &NamecallContinuation,
+            gOriginalNamecallClosure,
+            gOriginalNamecallFunction);
+    }
+
+    return ok &&
         InstallMetamethodHook(
             libBase,
             thread,
@@ -726,7 +934,18 @@ bool InstallRequestedHooks(std::uintptr_t libBase, void* thread)
             &StrideIndexDispatcherStub,
             nullptr,
             gOriginalIndexClosure,
-            gOriginalIndexFunction);
+            gOriginalIndexFunction) &&
+        InstallMetamethodHook(
+            libBase,
+            thread,
+            metatableIndex,
+            metatable,
+            "__newindex",
+            kOriginalNewIndexRegistryKey,
+            &StrideNewIndexDispatcherStub,
+            nullptr,
+            gOriginalNewIndexClosure,
+            gOriginalNewIndexFunction);
 }
 
 }

@@ -43,6 +43,27 @@ std::mutex gHookStateMutex;
 std::unordered_map<std::uintptr_t, OriginalClosureSnapshot> gHookSnapshots;
 std::unordered_map<std::uintptr_t, std::uintptr_t> gHookedCTargets;
 
+[[nodiscard]] bool WouldCreateHookCycleLocked(
+    std::uintptr_t targetClosure,
+    std::uintptr_t hookClosure) noexcept
+{
+    std::uintptr_t current = hookClosure;
+    for (int depth = 0; depth < 64 && current >= kMinUserAddress; ++depth)
+    {
+        if (current == targetClosure)
+        {
+            return true;
+        }
+        const auto it = gHookedCTargets.find(current);
+        if (it == gHookedCTargets.end())
+        {
+            return false;
+        }
+        current = it->second;
+    }
+    return true;
+}
+
 int ThrowLuauError(std::uintptr_t libBase, void* L, std::string_view message)
 {
     Client::Runtime::PushLString(libBase, L, message.data(), message.size());
@@ -498,6 +519,11 @@ bool TryHookClosure(
         return false;
     }
 
+    if (targetClosure == hookClosure)
+    {
+        return Client::Runtime::TryCloneClosure(libBase, L, absTarget);
+    }
+
     if (!Client::Runtime::TryCloneClosure(libBase, L, absTarget))
     {
         outError = std::string(callerName) + ": failed to clone target closure";
@@ -575,6 +601,12 @@ bool TryHookClosure(
     {
         {
             std::lock_guard lock(gHookStateMutex);
+            if (WouldCreateHookCycleLocked(targetClosure, hookClosure))
+            {
+                Client::Runtime::Pop(L, 1);
+                outError = std::string(callerName) + ": recursive C hook cycle detected";
+                return false;
+            }
             gHookedCTargets[targetClosure] = hookClosure;
         }
         SetRegistryHookEntry(libBase, L, kHookPinsRegistryKey, targetClosure, absHook);
@@ -614,7 +646,8 @@ void PropagateClonedClosureHook(
             return;
         }
         hookedTarget = it->second;
-        if (hookedTarget < kMinUserAddress)
+        if (hookedTarget < kMinUserAddress ||
+            WouldCreateHookCycleLocked(clonedClosure, hookedTarget))
         {
             return;
         }

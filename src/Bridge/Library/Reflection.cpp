@@ -1,4 +1,5 @@
 #include <Stride/Bridge/Library/Library.hpp>
+#include <Stride/Bridge/Library/Scriptable.hpp>
 
 #include <Stride/Client/Functions.hpp>
 #include <Stride/Client/Offsets.hpp>
@@ -10,8 +11,10 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace Stride::Bridge::Library {
 
@@ -135,20 +138,28 @@ struct PropertyPair
 class ScriptableGuard
 {
 public:
-    explicit ScriptableGuard(std::uintptr_t descriptor) noexcept
+    explicit ScriptableGuard(std::uintptr_t descriptor, bool targetEnabled = true) noexcept
         : flags_(reinterpret_cast<std::uint8_t*>(
               descriptor + Client::Offsets::PropertyDescriptor::Flags))
         , wasScriptable_((*flags_ & Client::Offsets::PropertyDescriptor::ScriptableBit) != 0)
     {
-        if (!wasScriptable_)
+        if (targetEnabled)
         {
             *flags_ |= Client::Offsets::PropertyDescriptor::ScriptableBit;
+        }
+        else
+        {
+            *flags_ &= static_cast<std::uint8_t>(~Client::Offsets::PropertyDescriptor::ScriptableBit);
         }
     }
 
     ~ScriptableGuard() noexcept
     {
-        if (!wasScriptable_)
+        if (wasScriptable_)
+        {
+            *flags_ |= Client::Offsets::PropertyDescriptor::ScriptableBit;
+        }
+        else
         {
             *flags_ &= static_cast<std::uint8_t>(~Client::Offsets::PropertyDescriptor::ScriptableBit);
         }
@@ -166,6 +177,29 @@ private:
     std::uint8_t* flags_;
     bool wasScriptable_;
 };
+
+std::mutex gScriptableMutex;
+std::unordered_map<std::uintptr_t, std::unordered_map<std::uintptr_t, bool>> gScriptableOverrides;
+
+[[nodiscard]] bool IsScriptableEffective(std::uintptr_t instance, std::uintptr_t descriptor) noexcept
+{
+    {
+        std::lock_guard lock(gScriptableMutex);
+        if (const auto instIt = gScriptableOverrides.find(instance);
+            instIt != gScriptableOverrides.end())
+        {
+            if (const auto propIt = instIt->second.find(descriptor);
+                propIt != instIt->second.end())
+            {
+                return propIt->second;
+            }
+        }
+    }
+
+    const auto flags = *reinterpret_cast<const std::uint8_t*>(
+        descriptor + Client::Offsets::PropertyDescriptor::Flags);
+    return (flags & Client::Offsets::PropertyDescriptor::ScriptableBit) != 0;
+}
 
 [[nodiscard]] std::array<std::uintptr_t, 8> MakeElevatedContext(void* L) noexcept
 {
@@ -354,10 +388,6 @@ int SetThreadCapabilities(void* L)
 int IsScriptable(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
-    if (libBase == 0)
-    {
-        return 0;
-    }
 
     std::uintptr_t instance = 0;
     std::string_view propName;
@@ -374,21 +404,13 @@ int IsScriptable(void* L)
         return 1;
     }
 
-    const auto flags = *reinterpret_cast<const std::uint8_t*>(
-        descriptor + Client::Offsets::PropertyDescriptor::Flags);
-    Client::Runtime::PushBoolean(
-        L,
-        (flags & Client::Offsets::PropertyDescriptor::ScriptableBit) != 0);
+    Client::Runtime::PushBoolean(L, IsScriptableEffective(instance, descriptor));
     return 1;
 }
 
 int SetScriptable(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
-    if (libBase == 0)
-    {
-        return 0;
-    }
 
     std::uintptr_t instance = 0;
     std::string_view propName;
@@ -414,17 +436,14 @@ int SetScriptable(void* L)
         return 1;
     }
 
-    auto* flags = reinterpret_cast<std::uint8_t*>(
-        descriptor + Client::Offsets::PropertyDescriptor::Flags);
-    const bool previous = (*flags & Client::Offsets::PropertyDescriptor::ScriptableBit) != 0;
-    if (enabled)
+    const bool previous = IsScriptableEffective(instance, descriptor);
     {
-        *flags |= Client::Offsets::PropertyDescriptor::ScriptableBit;
+        std::lock_guard lock(gScriptableMutex);
+        gScriptableOverrides[instance][descriptor] = enabled;
     }
-    else
-    {
-        *flags &= static_cast<std::uint8_t>(~Client::Offsets::PropertyDescriptor::ScriptableBit);
-    }
+
+    // Route Instance __index/__newindex through metatable so per-instance overrides apply
+    Client::Runtime::DisableUserdataDirectAccessForObject(L, 1);
 
     Client::Runtime::PushBoolean(L, previous);
     return 1;
@@ -433,10 +452,6 @@ int SetScriptable(void* L)
 int GetHiddenProperty(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
-    if (libBase == 0)
-    {
-        return 0;
-    }
 
     std::uintptr_t instance = 0;
     std::string_view propName;
@@ -455,7 +470,8 @@ int GetHiddenProperty(void* L)
         return ThrowReflectionError(libBase, L, msg);
     }
 
-    const ScriptableGuard guard(descriptor);
+    const bool wasScriptable = IsScriptableEffective(instance, descriptor);
+    const ScriptableGuard guard(descriptor, true);
     const std::uint32_t typeId = ReadPropertyTypeId(descriptor);
     try
     {
@@ -479,17 +495,13 @@ int GetHiddenProperty(void* L)
         return ThrowReflectionError(libBase, L, ex.what());
     }
 
-    Client::Runtime::PushBoolean(L, !guard.WasScriptable());
+    Client::Runtime::PushBoolean(L, !wasScriptable);
     return 2;
 }
 
 int SetHiddenProperty(void* L)
 {
     const std::uintptr_t libBase = GetLibBase();
-    if (libBase == 0)
-    {
-        return 0;
-    }
 
     std::uintptr_t instance = 0;
     std::string_view propName;
@@ -516,7 +528,8 @@ int SetHiddenProperty(void* L)
         return ThrowReflectionError(libBase, L, msg);
     }
 
-    const ScriptableGuard guard(descriptor);
+    const bool wasScriptable = IsScriptableEffective(instance, descriptor);
+    const ScriptableGuard guard(descriptor, true);
     const PropertyPair pair{descriptor, instance};
     auto ctx = MakeElevatedContext(L);
     try
@@ -530,10 +543,89 @@ int SetHiddenProperty(void* L)
         return ThrowReflectionError(libBase, L, ex.what());
     }
 
-    Client::Runtime::PushBoolean(L, !guard.WasScriptable());
+    Client::Runtime::PushBoolean(L, !wasScriptable);
     return 1;
 }
 
+}
+
+ScopedScriptableOverride::ScopedScriptableOverride(
+    std::uintptr_t instance,
+    std::string_view propName) noexcept
+{
+    if (!IsUserPointer(instance) || propName.empty())
+    {
+        return;
+    }
+
+    bool overrideEnabled = false;
+    std::uintptr_t descriptor = 0;
+    {
+        std::lock_guard lock(gScriptableMutex);
+        const auto instIt = gScriptableOverrides.find(instance);
+        if (instIt == gScriptableOverrides.end())
+        {
+            return;
+        }
+        descriptor = FindPropertyDescriptor(instance, propName);
+        if (descriptor == 0)
+        {
+            return;
+        }
+        const auto propIt = instIt->second.find(descriptor);
+        if (propIt == instIt->second.end())
+        {
+            return;
+        }
+        overrideEnabled = propIt->second;
+    }
+
+    flags_ = reinterpret_cast<std::uint8_t*>(
+        descriptor + Client::Offsets::PropertyDescriptor::Flags);
+    previous_ = (*flags_ & Client::Offsets::PropertyDescriptor::ScriptableBit) != 0;
+    if (overrideEnabled)
+    {
+        *flags_ |= Client::Offsets::PropertyDescriptor::ScriptableBit;
+    }
+    else
+    {
+        *flags_ &= static_cast<std::uint8_t>(~Client::Offsets::PropertyDescriptor::ScriptableBit);
+    }
+}
+
+ScopedScriptableOverride::~ScopedScriptableOverride() noexcept
+{
+    if (flags_ == nullptr)
+    {
+        return;
+    }
+
+    if (previous_)
+    {
+        *flags_ |= Client::Offsets::PropertyDescriptor::ScriptableBit;
+    }
+    else
+    {
+        *flags_ &= static_cast<std::uint8_t>(~Client::Offsets::PropertyDescriptor::ScriptableBit);
+    }
+}
+
+bool HasInstanceScriptableOverride(std::uintptr_t instance, std::string_view propName) noexcept
+{
+    if (!IsUserPointer(instance) || propName.empty())
+    {
+        return false;
+    }
+
+    std::lock_guard lock(gScriptableMutex);
+    const auto instIt = gScriptableOverrides.find(instance);
+    if (instIt == gScriptableOverrides.end())
+    {
+        return false;
+    }
+
+    const std::uintptr_t descriptor = FindPropertyDescriptor(instance, propName);
+    return descriptor != 0 && instIt->second.find(descriptor) != instIt->second.end();
 }
 
 void RegisterReflection(Execution::Environment& env)
