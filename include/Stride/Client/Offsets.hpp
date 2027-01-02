@@ -72,19 +72,32 @@ inline constexpr std::uintptr_t ReadonlyFlags = 0x6;
 
 namespace Script {
 inline constexpr std::uintptr_t Source = 0x160;
+inline constexpr std::uintptr_t State = 0x140;
 }
 
 namespace LocalScript {
 inline constexpr std::uintptr_t Source = 0x160;
+inline constexpr std::uintptr_t State = 0x140;
+}
+
+namespace ScriptState {
+inline constexpr std::uintptr_t Disabled = 0x4;
+inline constexpr std::uintptr_t SlotsBegin = 0x8;
+inline constexpr std::uintptr_t SlotsEnd = 0x10;
 }
 
 namespace ModuleScript {
 inline constexpr std::uintptr_t Source = 0x108;
+inline constexpr std::uintptr_t InlineVm = 0x120;
+inline constexpr std::uintptr_t InlineState = 0x128;
+inline constexpr std::uintptr_t VmStateMap = 0x150;
+inline constexpr std::uint8_t StateLoaded = 3;
 }
 
 namespace LuaState {
 inline constexpr std::uintptr_t Tt = 0x1;
 inline constexpr std::uintptr_t Marked = 0x2;
+inline constexpr std::uintptr_t Status = 0x3;
 inline constexpr std::uintptr_t Namecall = 0x8;
 inline constexpr std::uintptr_t GlobalState = 0x18;
 inline constexpr std::uintptr_t Base = 0x20;
@@ -95,6 +108,16 @@ inline constexpr std::uintptr_t Stack = 0x40;
 inline constexpr std::uintptr_t Userdata = 0x60;
 inline constexpr std::uintptr_t GlobalTable = 0x68;
 inline constexpr std::uint8_t ThreadGcType = 9;
+inline constexpr std::int32_t MinBlockSize = 136;
+inline constexpr std::uint8_t StatusOk = 0;
+inline constexpr std::uint8_t StatusYield = 1;
+inline constexpr std::uint8_t StatusBreak = 6;
+}
+
+namespace LibcxxUnorderedMap {
+inline constexpr std::uintptr_t FirstNode = 0x10;
+inline constexpr std::uintptr_t NodeKey = 0x10;
+inline constexpr std::uintptr_t NodeValue = 0x18;
 }
 
 namespace GlobalState {

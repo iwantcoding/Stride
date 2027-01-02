@@ -8,12 +8,15 @@
 
 #include <zstd.h>
 
+#include <sys/mman.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace Stride::Bridge::Library {
@@ -26,6 +29,27 @@ constexpr std::size_t kMaxBytecodeSize = 16 * 1024 * 1024;
 bool IsUserPointer(std::uintptr_t pointer)
 {
     return pointer >= kMinUserAddress && pointer <= kMaxUserAddress;
+}
+
+bool IsReadableMemory(std::uintptr_t address, std::size_t size)
+{
+    if (!IsUserPointer(address) || size == 0 || size > kMaxUserAddress - address)
+    {
+        return false;
+    }
+
+    constexpr std::uintptr_t kPageSize = 4096;
+    const std::uintptr_t firstPage = address & ~(kPageSize - 1);
+    const std::uintptr_t lastPage = (address + size - 1) & ~(kPageSize - 1);
+    for (std::uintptr_t page = firstPage; page <= lastPage; page += kPageSize)
+    {
+        unsigned char resident = 0;
+        if (mincore(reinterpret_cast<void*>(page), kPageSize, &resident) != 0)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 std::uint32_t ReadLe32(const std::uint8_t* bytes)
@@ -466,17 +490,30 @@ int GetSenv(void* L)
             page + Client::Offsets::LuaPage::BlockSize);
         const auto busyBlocks = *reinterpret_cast<const std::int32_t*>(
             page + Client::Offsets::LuaPage::BusyBlocks);
+        const auto dataExternal = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::DataExternal);
 
         if (busyBlocks > 0 &&
-            blockSize >= 136 &&
+            blockSize >= Client::Offsets::LuaState::MinBlockSize &&
             pageSize > static_cast<std::int32_t>(Client::Offsets::LuaPage::Data))
         {
-            const std::uintptr_t start = page + Client::Offsets::LuaPage::Data;
+            std::uintptr_t start = page + Client::Offsets::LuaPage::Data;
+            if (dataExternal == 1)
+            {
+                start = *reinterpret_cast<const std::uintptr_t*>(start);
+            }
+
             const std::int32_t usableBytes =
                 pageSize - static_cast<std::int32_t>(Client::Offsets::LuaPage::Data);
             const std::int32_t blockCount = usableBytes / blockSize;
             const std::uintptr_t end = start +
                 static_cast<std::uintptr_t>(blockCount) * static_cast<std::uintptr_t>(blockSize);
+
+            if (!IsReadableMemory(start, end - start))
+            {
+                page = nextPage;
+                continue;
+            }
 
             for (std::uintptr_t pos = start; pos < end; pos += static_cast<std::uintptr_t>(blockSize))
             {
@@ -512,7 +549,8 @@ int GetSenv(void* L)
                     extraSpace + Client::Offsets::RobloxExtraSpace::Script + sizeof(std::uintptr_t));
                 if (IsUserPointer(scriptControl))
                 {
-                    const auto useCount = *reinterpret_cast<const std::int32_t*>(scriptControl + 8);
+                    const auto useCount = *reinterpret_cast<const std::int32_t*>(
+                        scriptControl + Client::Offsets::LuauUserdata::SharedPtrStrongRefCount);
                     if (useCount <= 0)
                     {
                         continue;
@@ -662,6 +700,494 @@ int GetGc(void* L)
     return 1;
 }
 
+bool TryGetInstanceClassName(std::uintptr_t instance, std::string_view& outName)
+{
+    if (!IsUserPointer(instance) ||
+        *reinterpret_cast<const std::uintptr_t*>(instance + Client::Offsets::Instance::This) != instance)
+    {
+        return false;
+    }
+
+    const auto classDescriptor = *reinterpret_cast<const std::uintptr_t*>(
+        instance + Client::Offsets::Instance::ClassDescriptor);
+    if (!IsUserPointer(classDescriptor))
+    {
+        return false;
+    }
+
+    const auto nameAddress = *reinterpret_cast<const std::uintptr_t*>(
+        classDescriptor + Client::Offsets::ClassDescriptor::Name);
+    const auto name = Client::Runtime::ReadString(nameAddress, 256);
+    if (!name)
+    {
+        return false;
+    }
+
+    outName = *name;
+    return true;
+}
+
+bool IsScriptClass(std::string_view className, bool modulesOnly)
+{
+    if (modulesOnly)
+    {
+        return className == "ModuleScript";
+    }
+
+    return className == "Script" ||
+        className == "LocalScript" ||
+        className == "ModuleScript";
+}
+
+bool IsDescendantOfCore(std::uintptr_t instance)
+{
+    std::uintptr_t current = instance;
+    for (int depth = 0; depth < 256 && IsUserPointer(current); ++depth)
+    {
+        std::string_view className;
+        if (TryGetInstanceClassName(current, className) &&
+            (className == "CoreGui" || className == "CorePackages"))
+        {
+            return true;
+        }
+
+        current = *reinterpret_cast<const std::uintptr_t*>(
+            current + Client::Offsets::Instance::Parent);
+    }
+
+    return false;
+}
+
+bool IsSharedRefAlive(std::uintptr_t controlBlock)
+{
+    if (controlBlock == 0)
+    {
+        return true;
+    }
+    if (!IsUserPointer(controlBlock))
+    {
+        return false;
+    }
+
+    const auto strongCount = *reinterpret_cast<const std::int64_t*>(
+        controlBlock + Client::Offsets::LuauUserdata::SharedPtrStrongRefCount);
+    return strongCount >= 0;
+}
+
+bool HasActiveScriptState(std::uintptr_t scriptPtr, std::string_view className)
+{
+    if (className != "Script" && className != "LocalScript")
+    {
+        return false;
+    }
+
+    const auto statePtr = *reinterpret_cast<const std::uintptr_t*>(
+        scriptPtr + Client::Offsets::Script::State);
+    if (!IsReadableMemory(statePtr, Client::Offsets::ScriptState::SlotsEnd + sizeof(std::uintptr_t)))
+    {
+        return false;
+    }
+
+    const auto disabled = *reinterpret_cast<const std::uint8_t*>(
+        statePtr + Client::Offsets::ScriptState::Disabled);
+    if (disabled != 0)
+    {
+        return false;
+    }
+
+    const auto slotsBegin = *reinterpret_cast<const std::uintptr_t*>(
+        statePtr + Client::Offsets::ScriptState::SlotsBegin);
+    const auto slotsEnd = *reinterpret_cast<const std::uintptr_t*>(
+        statePtr + Client::Offsets::ScriptState::SlotsEnd);
+    return IsUserPointer(slotsBegin) && slotsEnd > slotsBegin;
+}
+
+bool TryPushInstance(
+    std::uintptr_t libBase,
+    void* L,
+    std::uintptr_t instance,
+    std::uintptr_t controlBlock)
+{
+    if (!IsSharedRefAlive(controlBlock))
+    {
+        return false;
+    }
+
+    struct SharedInstancePair
+    {
+        std::uintptr_t instance;
+        std::uintptr_t controlBlock;
+    };
+
+    const SharedInstancePair sharedRef{instance, controlBlock};
+    const auto pushInstance = Client::Functions::Resolve<Client::Functions::PushInstanceFn>(
+        libBase,
+        Client::Functions::Luau::PushInstance);
+    pushInstance(L, &sharedRef);
+
+    std::int32_t pushedType = 0;
+    if (!Client::Runtime::TryGetValueType(L, -1, pushedType) ||
+        pushedType == Client::Runtime::kTypeNil)
+    {
+        Client::Runtime::Pop(L, 1);
+        return false;
+    }
+
+    return true;
+}
+
+bool IsModuleLoadedInVm(std::uintptr_t moduleInstance, std::uintptr_t vmBoundary)
+{
+    if (!IsUserPointer(vmBoundary))
+    {
+        return false;
+    }
+
+    const auto rawInlineVm = *reinterpret_cast<const std::uintptr_t*>(
+        moduleInstance + Client::Offsets::ModuleScript::InlineVm);
+    const std::uintptr_t inlineVm = rawInlineVm & ~std::uintptr_t{7};
+    if (inlineVm == 0)
+    {
+        return false;
+    }
+
+    std::uintptr_t statePtr = 0;
+    if (inlineVm == vmBoundary)
+    {
+        statePtr = moduleInstance + Client::Offsets::ModuleScript::InlineState;
+    }
+    else
+    {
+        const auto rawMap = *reinterpret_cast<const std::uintptr_t*>(
+            moduleInstance + Client::Offsets::ModuleScript::VmStateMap);
+        const std::uintptr_t vmMap = rawMap & ~std::uintptr_t{7};
+        if (!IsUserPointer(vmMap))
+        {
+            return false;
+        }
+
+        auto node = *reinterpret_cast<const std::uintptr_t*>(
+            vmMap + Client::Offsets::LibcxxUnorderedMap::FirstNode);
+        for (int steps = 0; steps < 256 && IsUserPointer(node); ++steps)
+        {
+            if (*reinterpret_cast<const std::uintptr_t*>(
+                    node + Client::Offsets::LibcxxUnorderedMap::NodeKey) == vmBoundary)
+            {
+                statePtr = node + Client::Offsets::LibcxxUnorderedMap::NodeValue;
+                break;
+            }
+            node = *reinterpret_cast<const std::uintptr_t*>(node);
+        }
+    }
+
+    if (!IsUserPointer(statePtr))
+    {
+        return false;
+    }
+
+    return *reinterpret_cast<const std::uint8_t*>(statePtr) ==
+        Client::Offsets::ModuleScript::StateLoaded;
+}
+
+int CollectScriptInstances(
+    void* L,
+    bool modulesOnly,
+    bool excludeCore,
+    std::uintptr_t vmBoundary)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (libBase == 0 || L == nullptr)
+    {
+        return 0;
+    }
+
+    Client::Runtime::CreateTable(libBase, L, 0, 0);
+    const int resultIdx = Client::Runtime::GetTop(L);
+
+    std::unordered_set<std::uintptr_t> seen;
+    int count = 0;
+
+    std::uintptr_t dataModel = 0;
+    if (Client::Runtime::TryAcquireDataModel(libBase, dataModel))
+    {
+        std::vector<std::uintptr_t> stack;
+        stack.push_back(dataModel);
+        std::unordered_set<std::uintptr_t> visited;
+        visited.insert(dataModel);
+
+        while (!stack.empty())
+        {
+            const std::uintptr_t node = stack.back();
+            stack.pop_back();
+
+            const auto childrenVec = *reinterpret_cast<const std::uintptr_t*>(
+                node + Client::Offsets::Instance::Children);
+            if (!IsReadableMemory(childrenVec, sizeof(std::uintptr_t) * 2))
+            {
+                continue;
+            }
+
+            const auto start = *reinterpret_cast<const std::uintptr_t*>(childrenVec);
+            const auto end = *reinterpret_cast<const std::uintptr_t*>(
+                childrenVec + Client::Offsets::Children::End);
+            if (end <= start ||
+                (end - start) > 0x400000 ||
+                !IsReadableMemory(start, end - start))
+            {
+                continue;
+            }
+
+            for (std::uintptr_t pos = start; pos < end; pos += Client::Offsets::LuauUserdata::SharedInstanceSize)
+            {
+                const auto child = *reinterpret_cast<const std::uintptr_t*>(pos);
+                const auto controlBlock = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + sizeof(std::uintptr_t));
+                if (!IsSharedRefAlive(controlBlock) || !visited.insert(child).second)
+                {
+                    continue;
+                }
+
+                std::string_view className;
+                if (!TryGetInstanceClassName(child, className))
+                {
+                    continue;
+                }
+
+                if (excludeCore && (className == "CoreGui" || className == "CorePackages"))
+                {
+                    continue;
+                }
+
+                if (IsScriptClass(className, modulesOnly) &&
+                    (!modulesOnly || IsModuleLoadedInVm(child, vmBoundary)) &&
+                    seen.insert(child).second &&
+                    TryPushInstance(libBase, L, child, controlBlock))
+                {
+                    Client::Runtime::RawSetI(libBase, L, resultIdx, ++count);
+                }
+
+                stack.push_back(child);
+            }
+        }
+    }
+
+    // also scan InstanceBridge's registry cache to catch nil-parented scripts and modules
+    const int cacheType = Client::Functions::Resolve<Client::Functions::LuaRawGetPTaggedFn>(
+        libBase,
+        Client::Functions::Luau::lua_rawgetptagged)(
+        L,
+        Client::Runtime::kRegistryIndex,
+        reinterpret_cast<const void*>(libBase + Client::Offsets::Instance::BridgeCacheKey),
+        0);
+    if (cacheType != Client::Runtime::kTypeTable)
+    {
+        Client::Runtime::Pop(L, 1);
+        return 1;
+    }
+
+    Client::Runtime::PushNil(libBase, L);
+    while (Client::Runtime::Next(libBase, L, -2) != 0)
+    {
+        Client::Runtime::InstanceUserdataRef ref{};
+        std::string_view className;
+        if (Client::Runtime::TryGetInstanceUserdata(libBase, L, -1, ref) &&
+            IsSharedRefAlive(ref.controlBlock) &&
+            TryGetInstanceClassName(ref.instance, className) &&
+            IsScriptClass(className, modulesOnly) &&
+            (!excludeCore || !IsDescendantOfCore(ref.instance)) &&
+            (!modulesOnly || IsModuleLoadedInVm(ref.instance, vmBoundary)) &&
+            seen.insert(ref.instance).second)
+        {
+            Client::Runtime::PushValue(libBase, L, -1);
+            Client::Runtime::RawSetI(libBase, L, resultIdx, ++count);
+        }
+
+        Client::Runtime::Pop(L, 1);
+    }
+
+    Client::Runtime::Pop(L, 1);
+    return 1;
+}
+
+int GetScripts(void* L)
+{
+    return CollectScriptInstances(L, false, true, 0);
+}
+
+int GetLoadedModules(void* L)
+{
+    if (L == nullptr)
+    {
+        return 0;
+    }
+
+    const auto currentState = reinterpret_cast<std::uintptr_t>(L);
+    const auto currentGlobal = *reinterpret_cast<const std::uintptr_t*>(
+        currentState + Client::Offsets::LuaState::GlobalState);
+    if (!IsUserPointer(currentGlobal))
+    {
+        return 0;
+    }
+
+    const auto vmBoundary = *reinterpret_cast<const std::uintptr_t*>(
+        currentGlobal + Client::Offsets::GlobalState::VmBoundary);
+    return CollectScriptInstances(L, true, false, vmBoundary);
+}
+
+int GetRunningScripts(void* L)
+{
+    const std::uintptr_t libBase = GetLibBase();
+    if (libBase == 0 || L == nullptr)
+    {
+        return 0;
+    }
+
+    const auto currentState = reinterpret_cast<std::uintptr_t>(L);
+    const auto currentGlobal = *reinterpret_cast<const std::uintptr_t*>(
+        currentState + Client::Offsets::LuaState::GlobalState);
+    if (!IsUserPointer(currentGlobal))
+    {
+        return 0;
+    }
+
+    Client::Runtime::CreateTable(libBase, L, 0, 0);
+    const int resultIdx = Client::Runtime::GetTop(L);
+
+    const auto currentWhite = *reinterpret_cast<const std::uint8_t*>(
+        currentGlobal + Client::Offsets::GlobalState::CurrentWhite);
+    const auto otherWhite = static_cast<std::uint8_t>(currentWhite ^ 3U);
+
+    std::unordered_set<std::uintptr_t> seen;
+    int count = 0;
+
+    auto page = *reinterpret_cast<const std::uintptr_t*>(
+        currentGlobal + Client::Offsets::GlobalState::AllGcPages);
+    while (IsUserPointer(page))
+    {
+        const auto nextPage = *reinterpret_cast<const std::uintptr_t*>(
+            page + Client::Offsets::LuaPage::ListNext);
+        const auto pageSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::PageSize);
+        const auto blockSize = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BlockSize);
+        const auto busyBlocks = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::BusyBlocks);
+        const auto dataExternal = *reinterpret_cast<const std::int32_t*>(
+            page + Client::Offsets::LuaPage::DataExternal);
+
+        if (busyBlocks > 0 &&
+            blockSize >= Client::Offsets::LuaState::MinBlockSize &&
+            pageSize > static_cast<std::int32_t>(Client::Offsets::LuaPage::Data))
+        {
+            std::uintptr_t start = page + Client::Offsets::LuaPage::Data;
+            if (dataExternal == 1)
+            {
+                start = *reinterpret_cast<const std::uintptr_t*>(start);
+            }
+
+            const std::int32_t usableBytes =
+                pageSize - static_cast<std::int32_t>(Client::Offsets::LuaPage::Data);
+            const std::int32_t blockCount = usableBytes / blockSize;
+            const std::uintptr_t end = start +
+                static_cast<std::uintptr_t>(blockCount) * static_cast<std::uintptr_t>(blockSize);
+
+            if (!IsReadableMemory(start, end - start))
+            {
+                page = nextPage;
+                continue;
+            }
+
+            for (std::uintptr_t pos = start; pos < end; pos += static_cast<std::uintptr_t>(blockSize))
+            {
+                const auto tt = *reinterpret_cast<const std::uint8_t*>(
+                    pos + Client::Offsets::LuaState::Tt);
+                if (tt != Client::Offsets::LuaState::ThreadGcType)
+                {
+                    continue;
+                }
+
+                const auto marked = *reinterpret_cast<const std::uint8_t*>(
+                    pos + Client::Offsets::LuaState::Marked);
+                if ((marked & 3U) == (otherWhite & 3U))
+                {
+                    continue;
+                }
+
+                const auto threadGlobal = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::GlobalState);
+                if (threadGlobal != currentGlobal)
+                {
+                    continue;
+                }
+
+                const auto status = *reinterpret_cast<const std::uint8_t*>(
+                    pos + Client::Offsets::LuaState::Status);
+                const auto ci = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::Ci);
+                const auto baseCi = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::BaseCi);
+                const auto top = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::Top);
+                const auto base = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::Base);
+                const bool hasFrames = IsUserPointer(ci) && IsUserPointer(baseCi) && ci > baseCi;
+                const bool hasPendingCall = IsUserPointer(top) && IsUserPointer(base) && top > base;
+                const bool threadActive =
+                    status == Client::Offsets::LuaState::StatusYield ||
+                    status == Client::Offsets::LuaState::StatusBreak ||
+                    (status == Client::Offsets::LuaState::StatusOk && (hasFrames || hasPendingCall));
+                if (!threadActive && status != Client::Offsets::LuaState::StatusOk)
+                {
+                    continue;
+                }
+
+                const auto extraSpace = *reinterpret_cast<const std::uintptr_t*>(
+                    pos + Client::Offsets::LuaState::Userdata);
+                if (!IsUserPointer(extraSpace))
+                {
+                    continue;
+                }
+
+                const auto scriptPtr = *reinterpret_cast<const std::uintptr_t*>(
+                    extraSpace + Client::Offsets::RobloxExtraSpace::Script);
+                const auto scriptControl = *reinterpret_cast<const std::uintptr_t*>(
+                    extraSpace + Client::Offsets::RobloxExtraSpace::Script + sizeof(std::uintptr_t));
+                if (!IsSharedRefAlive(scriptControl))
+                {
+                    continue;
+                }
+
+                std::string_view className;
+                if (!TryGetInstanceClassName(scriptPtr, className) ||
+                    !IsScriptClass(className, false) ||
+                    IsDescendantOfCore(scriptPtr))
+                {
+                    continue;
+                }
+
+                if (!threadActive && !HasActiveScriptState(scriptPtr, className))
+                {
+                    continue;
+                }
+
+                if (!seen.insert(scriptPtr).second)
+                {
+                    continue;
+                }
+
+                if (TryPushInstance(libBase, L, scriptPtr, scriptControl))
+                {
+                    Client::Runtime::RawSetI(libBase, L, resultIdx, ++count);
+                }
+            }
+        }
+
+        page = nextPage;
+    }
+
+    return 1;
+}
+
 }
 
 bool TryCollectGcObjects(
@@ -782,6 +1308,9 @@ void RegisterScripts(Execution::Environment& env)
     env.RegisterFunction("getsenv", &GetSenv);
     env.RegisterFunction("getcallingscript", &GetCallingScript);
     env.RegisterFunction("getgc", &GetGc);
+    env.RegisterFunction("getloadedmodules", &GetLoadedModules);
+    env.RegisterFunction("getrunningscripts", &GetRunningScripts);
+    env.RegisterFunction("getscripts", &GetScripts);
 }
 
 }
